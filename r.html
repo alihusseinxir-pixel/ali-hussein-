@@ -96,7 +96,7 @@ async function load(first) {
     <div class="sec"><div class="k">الطلب (${pieces} قطعة)</div><table>${o.items.map(l => `<tr><td><span class="qty">${l.qty}</span>${esc(l.name)}${l.options ? `<small>${esc(l.options)}</small>` : ''}${l.note ? `<small style="color:var(--deep);font-weight:800">📝 ${esc(l.note)}</small>` : ''}</td><td>${fmtIQD(l.line_total)}</td></tr>`).join('')}</table></div>
     <div class="sec">
       <div class="row"><span>المجموع</span><b>${fmtIQD(o.subtotal)}</b></div>
-      ${del ? `<div class="row" style="margin-top:4px"><span>التوصيل (${(o.distance_m / 1000).toFixed(1)} كم)</span><b>${o.delivery_fee ? fmtIQD(o.delivery_fee) : 'مجاني'}</b></div>` : ''}
+      ${del ? `<div class="row" style="margin-top:4px"><span>التوصيل (${o.zone ? esc(o.zone) : (o.distance_m / 1000).toFixed(1) + ' كم'})</span><b>${o.delivery_fee ? fmtIQD(o.delivery_fee) : 'مجاني'}</b></div>` : ''}
       <div class="due row"><span style="font-weight:900">${del ? 'تستلم من الزبون' : 'المبلغ المطلوب'}</span><span class="tot">${fmtIQD(o.total)}</span></div>
     </div>
     ${del ? `<div class="sec"><div class="k">العنوان</div>

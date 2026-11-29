@@ -93,7 +93,8 @@ h2.sec:before{content:"";width:6px;height:22px;border-radius:4px;background:var(
 .seg button{flex:1;border:0;background:transparent;padding:10px;border-radius:11px;font-weight:800;color:var(--muted)}
 .seg button.on{background:#fff;color:var(--navy);box-shadow:0 2px 8px #2c318b14}
 label.f{display:block;font-weight:800;font-size:14px;margin:12px 0 6px}
-input.i,textarea.i{width:100%;border:1.5px solid var(--line);border-radius:14px;padding:12px 14px;background:#fff;color:var(--text)}
+input.i,textarea.i,select.i{width:100%;border:1.5px solid var(--line);border-radius:14px;padding:12px 14px;background:#fff;color:var(--text)}
+select.i{font:inherit;font-weight:700;height:48px}
 input.i:focus,textarea.i:focus{outline:none;border-color:var(--blue)}
 .mapbox{position:relative;height:230px;border-radius:16px;overflow:hidden;border:1.5px solid var(--line)}
 #map{position:absolute;inset:0;z-index:1}
@@ -164,7 +165,7 @@ footer a{color:var(--navy);font-weight:800}
 <script src="config.js?v=6"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
-const S = { settings: null, cats: [], items: [], cart: [], type: 'delivery', loc: null, sending: false };
+const S = { settings: null, cats: [], items: [], cart: [], type: 'delivery', loc: null, sending: false, zone: '' };
 const $ = id => document.getElementById(id);
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('bunz_' + k)) ?? d } catch { return d } }, set(k, v) { try { localStorage.setItem('bunz_' + k, JSON.stringify(v)) } catch {} } };
 
@@ -173,7 +174,7 @@ const qs = new URLSearchParams(location.search);
 if (qs.get('src')) store.set('src', { code: qs.get('src').toLowerCase().slice(0, 40), at: Date.now() });
 function source() { const s = store.get('src'); return s && Date.now() - s.at < 30 * 864e5 ? s.code : null; }
 
-S.cart = store.get('cart', []);
+S.cart = store.get('cart2', []); S.zone = store.get('zone', '');
 
 async function load() {
   try {
@@ -247,13 +248,13 @@ function openItem(id, edit) {
   cur = l ? { it, qty: l.qty, sel: JSON.parse(JSON.stringify(l.sel)), edit, note: l.note || '' } : { it, qty: 1, sel: defaultSel(it) || it.options.map(() => []), edit: null, note: '' };
   drawItem(); show('itemBg');
 }
-// most popular choice for one-tap add: "سماش" if present, else the first choice of each required single group
+// default choice for one-tap add: "كلاسيك" if present, else the first choice of each required single group
 function defaultSel(it) {
   const sel = [];
   for (const g of it.options) {
     if (!g.min) { sel.push([]); continue; }
     if (g.mode === 'count' || (g.max || 1) > 1) return null;
-    let ci = g.choices.findIndex(c => /سماش/.test(c.name)); if (ci < 0) ci = 0;
+    let ci = g.choices.findIndex(c => /كلاسيك/.test(c.name)); if (ci < 0) ci = 0;
     sel.push([{ i: ci, n: 1 }]);
   }
   return sel;
@@ -285,11 +286,11 @@ function drawItem() {
       <div style="font-weight:900;font-size:20px;color:var(--blue);margin-top:6px">${fmtIQD(it.price)}</div>
       ${it.options.map((g, gi) => {
         const c = groupCount(sel[gi]);
-        return `<div class="grp"><h4>${esc(g.name)} <small>${g.mode === 'count' ? `${c} من ${g.max}` : (g.min ? 'مطلوب' : 'اختياري')}</small></h4>` +
+        return `<div class="grp"><h4>${esc(g.name)} <small>${g.mode === 'count' ? `${c} من ${g.max}${g.each ? ' · واحد من كل نوع' : ''}` : (g.min ? 'مطلوب' : 'اختياري')}</small></h4>` +
           g.choices.map((ch, ci) => {
             const pk = (sel[gi] || []).find(p => p.i === ci);
             const price = ch.price ? ` <small style="color:var(--muted)">+${fmtIQD(ch.price)}</small>` : '';
-            if (g.mode === 'count') return `<div class="opt${pk ? ' on' : ''}"><span>${esc(ch.name)}${price}</span><span class="stepper"><button data-g="${gi}" data-c="${ci}" data-d="-1">−</button><span>${pk ? pk.n : 0}</span><button data-g="${gi}" data-c="${ci}" data-d="1">+</button></span></div>`;
+            if (g.mode === 'count') return `<div class="opt${pk ? ' on' : ''}"><span>${esc(ch.name)}${price}</span><span class="stepper"><button data-g="${gi}" data-c="${ci}" data-d="-1">−</button><span>${pk ? pk.n : 0}</span><button data-g="${gi}" data-c="${ci}" data-d="1" ${(g.each && pk && pk.n >= g.each) || (!pk && c >= g.max) ? 'disabled style="opacity:.35"' : ''}>+</button></span></div>`;
             return `<button class="opt${pk ? ' on' : ''}" data-g="${gi}" data-c="${ci}"><span>${esc(ch.name)}${price}</span><span class="dot"></span></button>`;
           }).join('') + '</div>';
       }).join('')}
@@ -317,6 +318,7 @@ function drawItem() {
     let s = (cur.sel[gi] || []).map(p => ({ ...p }));
     const pk = s.find(p => p.i === ci);
     if (d > 0 && groupCount(s) >= g.max) return;
+    if (d > 0 && g.each && pk && pk.n >= g.each) return toast('تگدر تختار واحد بس من كل نوع');
     if (pk) pk.n += d; else if (d > 0) s.push({ i: ci, n: 1 });
     cur.sel[gi] = s.filter(p => p.n > 0).sort((a, b) => a.i - b.i); drawItem();
   });
@@ -333,7 +335,7 @@ function optLabel(it, sel) {
 }
 
 // ---------- cart ----------
-function saveCart() { store.set('cart', S.cart); }
+function saveCart() { store.set('cart2', S.cart); }
 function subtotal() { return S.cart.reduce((a, l) => { const it = itemById(l.id); return a + (it ? unitPrice(it, l.sel) * l.qty : 0); }, 0); }
 function renderCartBar() {
   const n = S.cart.reduce((a, l) => a + l.qty, 0);
@@ -346,6 +348,12 @@ $('cartbar').onclick = () => { drawCart(); show('cartBg'); };
 function quote() {
   const s = S.settings, sub = subtotal();
   if (S.type === 'pickup') return { fee: 0, ok: true };
+  if (s.delivery_mode === 'zones') {
+    const z = (s.zones || []).find(z => z.name === S.zone);
+    if (!z) return { fee: null, ok: false, needZone: true };
+    if (!S.loc) return { fee: null, ok: false, need: true };
+    return { fee: s.free_delivery_above > 0 && sub >= s.free_delivery_above ? 0 : z.fee, ok: true, zone: z.name };
+  }
   if (!S.loc) return { fee: null, ok: false, need: true };
   const d = haversine(s.rest_lat, s.rest_lng, S.loc.lat, S.loc.lng);
   const fee = deliveryFee(s, d, sub);
@@ -368,6 +376,9 @@ function drawCart() {
       <label class="f">الاسم</label><input class="i" id="fName" autocomplete="name" value="${esc(me.name || '')}" placeholder="اسمك">
       <label class="f">رقم الهاتف</label><input class="i" id="fPhone" type="tel" inputmode="tel" autocomplete="tel" dir="ltr" style="text-align:right" value="${esc(me.phone || '')}" placeholder="07XX XXX XXXX">
       ${S.type === 'delivery' ? `
+        ${s.delivery_mode === 'zones' ? `<label class="f">منطقتك</label>
+        <select class="i" id="fZone"><option value="">اختار منطقتك...</option>${[...(s.zones || [])].sort((a, b) => a.name.localeCompare(b.name, 'ar')).map(z => `<option value="${esc(z.name)}" ${z.name === S.zone ? 'selected' : ''}>${esc(z.name)} · ${fmtIQD(z.fee)}</option>`).join('')}</select>
+        <div class="hint">منطقتك مو بالقائمة؟ اتصل بينا ${esc(s.phone_display || '')} أو اختار استلام من المطعم.</div>` : ''}
         <label class="f">موقع التوصيل</label>
         <div class="mapbox"><div id="map"></div><div class="pin"><svg viewBox="0 0 24 36" width="34" height="50"><path d="M12 0C5.4 0 0 5.3 0 11.9 0 20.8 12 36 12 36s12-15.2 12-24.1C24 5.3 18.6 0 12 0z" fill="#e5484d"/><circle cx="12" cy="12" r="4.6" fill="#fff"/></svg></div><div class="pinshadow"></div>
           <button class="locate" id="locate" title="موقعي">◎</button><div class="maptip" id="mapTip">حرّك الخريطة حتى يصير الدبوس على باب بيتك</div></div>
@@ -399,17 +410,18 @@ function drawCart() {
   });
   sh.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => { hide('cartBg'); openItem(S.cart[+b.dataset.edit].id, +b.dataset.edit); });
   sh.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { S.type = b.dataset.t; const n = $('fNotes').value; drawCart(); $('fNotes').value = n; });
+  if ($('fZone')) $('fZone').onchange = e => { S.zone = e.target.value; store.set('zone', S.zone); updateTotals(); };
   if ($('map')) initMap();
   $('sendBtn').onclick = send;
   updateTotals();
 }
 function updateTotals() {
   const s = S.settings, sub = subtotal(), q = quote();
-  if ($('sumDel')) $('sumDel').textContent = q.need ? 'حدد موقعك' : q.ok ? (q.fee ? fmtIQD(q.fee) : 'مجاني') : 'خارج المنطقة';
+  if ($('sumDel')) $('sumDel').textContent = q.needZone ? 'اختار منطقتك' : q.need ? 'حدد موقعك' : q.ok ? (q.fee ? fmtIQD(q.fee) : 'مجاني') : 'خارج المنطقة';
   $('sumTot').textContent = fmtIQD(sub + (q.ok ? q.fee : 0));
   if ($('locHint')) {
     $('locHint').className = 'hint' + (S.loc && !q.ok ? ' bad' : '');
-    $('locHint').textContent = !S.loc ? '' : q.ok ? 'المسافة من المطعم ' + (q.dist / 1000).toFixed(1) + ' كم · أجرة التوصيل ' + (q.fee ? fmtIQD(q.fee) : 'مجاني')
+    $('locHint').textContent = !S.loc || q.needZone ? '' : q.zone ? 'أجرة التوصيل لـ ' + q.zone + ': ' + (q.fee ? fmtIQD(q.fee) : 'مجاني') : q.ok ? 'المسافة من المطعم ' + (q.dist / 1000).toFixed(1) + ' كم · أجرة التوصيل ' + (q.fee ? fmtIQD(q.fee) : 'مجاني')
       : 'هذا الموقع بعيد ' + (q.dist / 1000).toFixed(1) + ' كم، نوصل لحد ' + s.max_km + ' كم. تگدر تختار استلام من المطعم.';
   }
   $('sendBtn').disabled = !s.is_open || !q.ok || (s.min_order && sub < s.min_order);
@@ -473,7 +485,7 @@ async function send() {
   if (!/^(07\d{9}|9647\d{9})$/.test(phone)) return err.textContent = 'رقم الهاتف لازم يكون مثل 07XXXXXXXXX';
   const notes = $('fNotes').value.trim(), addr = $('fAddr') ? $('fAddr').value.trim() : '';
   const payload = { name, phone, type: S.type, notes, address_note: addr, source: source(), location_label: S.type === 'delivery' && S.loc ? (S.loc.label || '') : '',
-    lat: S.type === 'delivery' ? S.loc.lat : null, lng: S.type === 'delivery' ? S.loc.lng : null,
+    zone: S.type === 'delivery' ? (S.zone || '') : '', lat: S.type === 'delivery' ? S.loc.lat : null, lng: S.type === 'delivery' ? S.loc.lng : null,
     items: S.cart.map(l => ({ id: l.id, qty: l.qty, sel: l.sel, note: l.note || '' })) };
   S.sending = true; $('sendBtn').disabled = true; $('sendBtn').textContent = '... جاري الإرسال';
   try {
@@ -487,7 +499,7 @@ async function send() {
     location.href = url;
   } catch (e) {
     const m = { closed: 'المطعم مغلق هسه.', phone: 'رقم الهاتف غير صحيح.', name: 'اكتب اسمك.', out_of_range: 'موقعك خارج منطقة التوصيل. تگدر تختار استلام من المطعم.',
-      item_unavailable: 'أحد الأيتمات خلص. حدّث الصفحة.', too_many: 'طلبات كثيرة من نفس الرقم. انتظر شوية.', min_order: 'المبلغ أقل من الحد الأدنى.', location: 'حدد موقعك.', option: 'اختار الخيارات المطلوبة.' };
+      item_unavailable: 'أحد الأيتمات خلص. حدّث الصفحة.', too_many: 'طلبات كثيرة من نفس الرقم. انتظر شوية.', min_order: 'المبلغ أقل من الحد الأدنى.', location: 'حدد موقعك.', option: 'اختار الخيارات المطلوبة.', zone: 'اختار منطقتك من القائمة.', option_each: 'بالبوكس تگدر تختار واحد بس من كل نوع بركر.' };
     err.textContent = (e && m[e.error]) || 'صار خلل. حاول مرة ثانية.';
     $('sendBtn').disabled = false; $('sendBtn').textContent = 'إرسال الطلب على واتساب';
     if (e && e.error === 'item_unavailable') load();
@@ -501,7 +513,7 @@ function waText(r, p) {
     return [line, '🍔 *10 BUNZ* · طلب جديد', line,
       '🔢 رقم الطلب:  *#' + r.order_no + '*',
       '👤 ' + p.name,
-      p.type === 'delivery' ? '🛵 توصيل · ' + (r.distance_m / 1000).toFixed(1) + ' كم' + (S.loc && S.loc.label ? '\n📍 ' + S.loc.label.split('،')[0] : '') : '🏃 استلام من المطعم',
+      p.type === 'delivery' ? '🛵 توصيل · ' + (r.zone || (r.distance_m / 1000).toFixed(1) + ' كم') + (S.loc && S.loc.label ? '\n📍 ' + S.loc.label.split('،')[0] : '') : '🏃 استلام من المطعم',
       '',
       '🧺 الطلب (' + n + ' قطعة):',
       ...r.lines.map(l => '▫️ ' + l.qty + '× ' + l.name + (l.options ? ' (' + l.options + ')' : '') + (l.note ? '\n      📝 ' + l.note : '')),

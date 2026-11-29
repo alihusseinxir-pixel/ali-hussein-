@@ -279,7 +279,7 @@ async function setStatus(o, st) { await call('bunz_admin_set_status', { order_id
 function driverText(o) {
   const line = '━━━━━━━━━━━━━━';
   return ['🛵 *توصيلة جديدة · 10 BUNZ*', line, '🔢 رقم الطلب:  *#' + o.order_no + '*', '💰 تستلم من الزبون:  *' + fmtIQD(o.total) + '*',
-    '📍 ' + (o.location_label || 'الموقع بالفاتورة') + ' · ' + (o.distance_m / 1000).toFixed(1) + ' كم', line,
+    '📍 ' + (o.zone ? o.zone + ' · ' : '') + (o.location_label || 'الموقع بالفاتورة') + ' · ' + (o.distance_m / 1000).toFixed(1) + ' كم', line,
     '🧾 الفاتورة + الموقع + QR الاستلام:', invUrl(o), line, '✅ بالمطعم: ورّي الـQR أو گول رقم الطلب للكاشير'].join('\n');
 }
 function sendToDriver(o, d) {
@@ -310,7 +310,7 @@ function printLabel(o) {
     img.l{height:42px;filter:invert(1) brightness(0)}.n{font-size:54px;font-weight:900;line-height:1;margin:4px 0;border:3px solid #000;border-radius:10px;padding:4px}
     .q img{width:42mm;height:42mm}b{font-size:16px}div{margin:2px 0}</style></head><body>
     <img class="l" src="${siteBase()}logo-white.png"><div class="n">#${o.order_no}</div>
-    <div><b>${esc(o.customer_name)}</b></div><div>${o.order_type === 'delivery' ? '🛵 توصيل · ' + esc(o.location_label || '') : '🏃 استلام'}</div>
+    <div><b>${esc(o.customer_name)}</b></div><div>${o.order_type === 'delivery' ? '🛵 توصيل · ' + (o.zone ? '<b>' + esc(o.zone) + '</b> · ' : '') + esc(o.location_label || '') : '🏃 استلام'}</div>
     <div><b>${fmtIQD(o.total)}</b> · ${o.items.reduce((a, l) => a + l.qty, 0)} قطعة</div>
     <div class="q">${q.createImgTag(4, 0)}</div><div style="font-size:11px">امسح لفتح الفاتورة</div>
     <script>onload=()=>setTimeout(()=>print(),300)<\/script></body></html>`);
@@ -482,7 +482,7 @@ function orders() {
       <div class="card order ${o.status}">
         <div class="row" style="justify-content:space-between"><h3><span class="ono">#${o.order_no}</span>${esc(o.customer_name)} ${ageChip(o)}</h3><b>${fmtIQD(o.total)}</b></div>
         <div class="meta">${new Date(o.created_at).toLocaleString('ar-IQ', { timeZone: 'Asia/Baghdad', hour: 'numeric', minute: '2-digit', day: 'numeric', month: 'numeric' })}
-          · ${o.order_type === 'delivery' ? '🛵 توصيل ' + (o.distance_m / 1000).toFixed(1) + ' كم (' + fmtIQD(o.delivery_fee) + ')' : '🏃 استلام'}
+          · ${o.order_type === 'delivery' ? '🛵 توصيل ' + (o.zone ? esc(o.zone) + ' · ' : '') + (o.distance_m / 1000).toFixed(1) + ' كم (' + fmtIQD(o.delivery_fee) + ')' : '🏃 استلام'}
           · المصدر: ${esc(srcName(o.source))} · ${o.customer_order_count > 1 ? 'زبون راجع (طلب رقم ' + o.customer_order_count + ')' : '⭐ زبون جديد'}</div>
         <ul>${o.items.map(l => `<li>${l.qty}× ${esc(l.name)}${l.options ? ' <span class="muted">(' + esc(l.options) + ')</span>' : ''}${l.note ? '<br><b style="color:var(--red)">📝 ' + esc(l.note) + '</b>' : ''}</li>`).join('')}</ul>
         ${o.address_note ? `<div class="muted">🏠 ${esc(o.address_note)}</div>` : ''}${o.notes ? `<div>📝 ${esc(o.notes)}</div>` : ''}
@@ -551,7 +551,7 @@ function bindItems() {
   document.querySelectorAll('[data-item]').forEach(el => {
     const id = +el.dataset.item, f = n => el.querySelector(`[data-f="${n}"]`);
     el.querySelectorAll('[data-preset]').forEach(b => b.onclick = () => {
-      f('options').value = b.dataset.preset === 'meat' ? JSON.stringify([{ name: 'اختر نوع اللحم', min: 1, max: 1, mode: 'single', choices: [{ name: 'سماش', price: 0 }, { name: 'كلاسيك', price: 0 }] }], null, 1) : '[]';
+      f('options').value = b.dataset.preset === 'meat' ? JSON.stringify([{ name: 'اختر نوع اللحم', min: 1, max: 1, mode: 'single', choices: [{ name: 'كلاسيك', price: 0 }, { name: 'سماش', price: 0 }] }], null, 1) : '[]';
     });
     el.querySelector('[data-save]').onclick = async () => {
       let options; try { options = JSON.parse(f('options').value || '[]'); } catch { return toast('صيغة الخيارات غلط'); }
@@ -571,9 +571,15 @@ function delivery() {
   const s = D.settings;
   $('view').innerHTML = `
     <div class="card"><h2>طريقة حساب التوصيل</h2>
-      <div class="row"><label class="tg"><input type="radio" name="mode" value="tiers" ${s.delivery_mode === 'tiers' ? 'checked' : ''}> حسب المسافة</label>
+      <div class="row"><label class="tg"><input type="radio" name="mode" value="zones" ${s.delivery_mode === 'zones' ? 'checked' : ''}> حسب المنطقة</label>
+      <label class="tg"><input type="radio" name="mode" value="tiers" ${s.delivery_mode === 'tiers' ? 'checked' : ''}> حسب المسافة</label>
       <label class="tg"><input type="radio" name="mode" value="flat" ${s.delivery_mode === 'flat' ? 'checked' : ''}> سعر ثابت</label></div>
       <div id="flatBox"><label>سعر التوصيل الثابت (د.ع)</label><input class="i" id="flat" type="number" step="250" value="${s.flat_fee}"></div>
+      <div id="zonesBox"><label>المناطق وسعر التوصيل (<span id="zcount"></span>)</label>
+        <div class="muted" style="margin-bottom:6px">الزبون يختار منطقته من قائمة، وسعرها ينضاف على الطلب.</div>
+        <input class="i" id="zq" placeholder="🔍 دوّر على منطقة" style="margin-bottom:6px">
+        <table><thead><tr><th>المنطقة</th><th>السعر (د.ع)</th><th></th></tr></thead><tbody id="zones"></tbody></table>
+        <button class="btn s" id="addZone" style="margin-top:8px">+ منطقة</button></div>
       <div id="tiersBox"><label>شرائح المسافة</label>
         <table><thead><tr><th>لحد (كم)</th><th>السعر (د.ع)</th><th></th></tr></thead><tbody id="tiers"></tbody></table>
         <button class="btn s" id="addTier" style="margin-top:8px">+ شريحة</button>
@@ -591,15 +597,24 @@ function delivery() {
       <div class="row" style="margin-top:8px"><button class="btn s" id="here">📍 موقعي الحالي</button><span class="muted" id="ll"></span></div>
     </div>
     <button class="btn y" id="saveDel" style="width:100%;padding:14px">حفظ إعدادات التوصيل</button>`;
-  let tiers = JSON.parse(JSON.stringify(s.tiers)), lat = s.rest_lat, lng = s.rest_lng;
+  let tiers = JSON.parse(JSON.stringify(s.tiers)), zones = JSON.parse(JSON.stringify(s.zones || [])), lat = s.rest_lat, lng = s.rest_lng;
+  const drawZones = () => {
+    const q = $('zq').value.trim();
+    $('zcount').textContent = zones.length + ' منطقة';
+    $('zones').innerHTML = zones.map((z, k) => q && !z.name.includes(q) ? '' : `<tr><td><input class="i" value="${esc(z.name)}" data-z="${k}" data-x="name"></td><td><input class="i" type="number" step="250" value="${z.fee}" data-z="${k}" data-x="fee" style="width:100px"></td><td><button class="btn r" data-zrm="${k}">×</button></td></tr>`).join('');
+    $('zones').querySelectorAll('input').forEach(x => x.oninput = () => zones[+x.dataset.z][x.dataset.x] = x.dataset.x === 'fee' ? +x.value : x.value);
+    $('zones').querySelectorAll('[data-zrm]').forEach(b => b.onclick = () => { zones.splice(+b.dataset.zrm, 1); drawZones(); });
+  };
   const drawTiers = () => {
     $('tiers').innerHTML = tiers.map((t, k) => `<tr><td><input class="i" type="number" step="0.1" value="${t.upto_km}" data-k="${k}" data-x="upto_km"></td><td><input class="i" type="number" step="250" value="${t.fee}" data-k="${k}" data-x="fee"></td><td><button class="btn r" data-rm="${k}">×</button></td></tr>`).join('');
     $('tiers').querySelectorAll('input').forEach(x => x.oninput = () => tiers[+x.dataset.k][x.dataset.x] = +x.value);
     $('tiers').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { tiers.splice(+b.dataset.rm, 1); drawTiers(); });
   };
   const mode = () => document.querySelector('[name=mode]:checked').value;
-  const vis = () => { $('flatBox').style.display = mode() === 'flat' ? 'block' : 'none'; $('tiersBox').style.display = mode() === 'tiers' ? 'block' : 'none'; };
-  document.querySelectorAll('[name=mode]').forEach(r => r.onchange = vis); vis(); drawTiers();
+  const vis = () => { $('flatBox').style.display = mode() === 'flat' ? 'block' : 'none'; $('tiersBox').style.display = mode() === 'tiers' ? 'block' : 'none'; $('zonesBox').style.display = mode() === 'zones' ? 'block' : 'none'; };
+  document.querySelectorAll('[name=mode]').forEach(r => r.onchange = vis); vis(); drawTiers(); drawZones();
+  $('zq').oninput = drawZones;
+  $('addZone').onclick = () => { $('zq').value = ''; zones.unshift({ name: '', fee: 2000 }); drawZones(); $('zones').querySelector('input').focus(); };
   $('addTier').onclick = () => { const last = tiers[tiers.length - 1]; tiers.push({ upto_km: last ? last.upto_km + 1 : 1, fee: last ? last.fee + 1000 : 1000 }); drawTiers(); };
   amap = L.map('map').setView([lat, lng], 15);
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(amap);
@@ -611,7 +626,10 @@ function delivery() {
   $('here').onclick = () => navigator.geolocation.getCurrentPosition(p => { setLL(p.coords.latitude, p.coords.longitude); amap.setView([lat, lng], 17); }, () => toast('ما گدرت آخذ الموقع'), { enableHighAccuracy: true });
   $('saveDel').onclick = async () => {
     tiers = tiers.filter(t => t.upto_km > 0).sort((a, b) => a.upto_km - b.upto_km);
-    await call('bunz_admin_save_settings', { v: { delivery_mode: mode(), flat_fee: +$('flat').value, tiers, max_km: +$('maxkm').value, free_delivery_above: +$('free').value,
+    zones = zones.map(z => ({ name: z.name.trim(), fee: +z.fee || 0 })).filter(z => z.name);
+    if (new Set(zones.map(z => z.name)).size !== zones.length) return toast('أكو منطقة مكررة بنفس الاسم');
+    if (mode() === 'zones' && !zones.length) return toast('ضيف منطقة وحدة على الأقل');
+    await call('bunz_admin_save_settings', { v: { delivery_mode: mode(), flat_fee: +$('flat').value, tiers, zones, max_km: +$('maxkm').value, free_delivery_above: +$('free').value,
       min_order: +$('minord').value, delivery_enabled: $('den').checked, pickup_enabled: $('pen').checked, rest_lat: lat, rest_lng: lng } });
     toast('انحفظ ✓'); await refresh(); delivery();
   };
