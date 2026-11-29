@@ -95,6 +95,7 @@ h2.sec:before{content:"";width:6px;height:22px;border-radius:4px;background:var(
 label.f{display:block;font-weight:800;font-size:14px;margin:12px 0 6px}
 input.i,textarea.i,select.i{width:100%;border:1.5px solid var(--line);border-radius:14px;padding:12px 14px;background:#fff;color:var(--text)}
 select.i{font:inherit;font-weight:700;height:48px}
+.znote{background:#fff6d6;border:1.5px dashed var(--yellow);color:var(--navy);border-radius:12px;padding:8px 12px;font-size:13px;font-weight:700;margin-bottom:8px}
 .zbox{position:relative;z-index:1100}.zlist{display:none;position:absolute;top:100%;left:0;right:0;z-index:20;margin-top:4px;background:#fff;border:1.5px solid var(--line);border-radius:14px;max-height:260px;overflow:auto;box-shadow:0 10px 30px #0002}
 .zlist button{display:flex;justify-content:space-between;width:100%;padding:12px 14px;border:0;border-bottom:1px solid var(--line);background:#fff;font:inherit;font-weight:700;color:var(--text);text-align:right;cursor:pointer}
 .zlist button b{color:var(--blue);white-space:nowrap}.zlist button:active{background:var(--bg)}.zno{padding:12px 14px;color:var(--muted);font-size:14px}
@@ -379,7 +380,8 @@ function drawCart() {
       <label class="f">الاسم</label><input class="i" id="fName" autocomplete="name" value="${esc(me.name || '')}" placeholder="اسمك">
       <label class="f">رقم الهاتف</label><input class="i" id="fPhone" type="tel" inputmode="tel" autocomplete="tel" dir="ltr" style="text-align:right" value="${esc(me.phone || '')}" placeholder="07XX XXX XXXX">
       ${S.type === 'delivery' ? `
-        ${s.delivery_mode === 'zones' ? `<label class="f">منطقتك</label>
+        ${s.delivery_mode === 'zones' ? `<label class="f">منطقتك <span style="color:var(--red)">*</span></label>
+        <div class="znote">⚠️ لازم تحدد منطقتك، وكلفة التوصيل تنحسب حسب سعر المنطقة اللي تختارها وتنضاف على طلبك.</div>
         <div class="zbox"><input class="i" id="fZone" autocomplete="off" placeholder="🔍 اكتب اسم منطقتك، مثلاً: تسعين" value="${esc(S.zone || '')}"><div class="zlist" id="zList"></div></div>
         <div class="hint">منطقتك مو بالقائمة؟ اتصل بينا ${esc(s.phone_display || '')} أو اختار استلام من المطعم.</div>` : ''}
         <label class="f">موقع التوصيل</label>
