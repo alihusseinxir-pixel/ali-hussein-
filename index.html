@@ -12,6 +12,16 @@
 <meta property="og:title" content="10 BUNZ · اطلب مباشرة">
 <meta property="og:description" content="برگر 10 BUNZ يوصلك لباب البيت بكركوك. اطلب مباشرة من المطعم.">
 <meta property="og:image" content="https://10bunz.com/icon-512.png">
+<!-- Meta Pixel: put the Pixel ID between the quotes (empty = off) -->
+<script>
+window.META_PIXEL_ID = '2560587517782331';
+if (window.META_PIXEL_ID) {
+!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');
+fbq('init', window.META_PIXEL_ID);
+fbq('track', 'PageView');
+}
+function px(ev, d) { try { if (window.fbq && window.META_PIXEL_ID) fbq('track', ev, Object.assign({ currency: 'IQD' }, d || {})); } catch (e) {} }
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
@@ -176,6 +186,7 @@ const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('bunz_'
 // attribution: ?src=code (QR per gaming center / ad)
 const qs = new URLSearchParams(location.search);
 if (qs.get('src')) store.set('src', { code: qs.get('src').toLowerCase().slice(0, 40), at: Date.now() });
+else if (qs.get('fbclid')) store.set('src', { code: 'facebook', at: Date.now() });
 function source() { const s = store.get('src'); return s && Date.now() - s.at < 30 * 864e5 ? s.code : null; }
 
 S.cart = store.get('cart2', []); S.zone = store.get('zone', '');
@@ -251,6 +262,7 @@ function openItem(id, edit) {
   const l = edit != null ? S.cart[edit] : null;
   cur = l ? { it, qty: l.qty, sel: JSON.parse(JSON.stringify(l.sel)), edit, note: l.note || '' } : { it, qty: 1, sel: defaultSel(it) || it.options.map(() => []), edit: null, note: '' };
   drawItem(); show('itemBg');
+  if (!l) px('ViewContent', { content_ids: [String(it.id)], content_name: it.name, content_type: 'product', value: it.price });
 }
 // default choice for one-tap add: "كلاسيك" if present, else the first choice of each required single group
 function defaultSel(it) {
@@ -268,6 +280,7 @@ function addLine(it, sel, qty, note) {
   const key = it.id + ':' + JSON.stringify(sel) + ':' + note;
   const ex = S.cart.find(l => l.key === key);
   if (ex) ex.qty = Math.min(20, ex.qty + qty); else S.cart.push({ key, id: it.id, qty, sel, note });
+  px('AddToCart', { content_ids: [String(it.id)], content_name: it.name, content_type: 'product', value: unitPrice(it, sel) * qty, num_items: qty });
 }
 function quickAdd(id) {
   const it = itemById(id); if (!it || it.sold_out) return;
@@ -347,7 +360,7 @@ function renderCartBar() {
   $('cartCnt').textContent = n; $('cartTot').textContent = fmtIQD(subtotal());
   $('cartbar').classList.remove('pop'); void $('cartbar').offsetWidth; $('cartbar').classList.add('pop');
 }
-$('cartbar').onclick = () => { drawCart(); show('cartBg'); };
+$('cartbar').onclick = () => { drawCart(); show('cartBg'); px('InitiateCheckout', { value: subtotal(), num_items: S.cart.reduce((a, l) => a + l.qty, 0), content_ids: S.cart.map(l => String(l.id)), content_type: 'product' }); };
 
 function quote() {
   const s = S.settings, sub = subtotal();
@@ -517,7 +530,9 @@ async function send() {
     store.set('last', { no: r.order_no, url, phone, at: Date.now() });
     S.cart = []; saveCart(); renderCartBar();
     done(r, url);
-    location.href = url;
+    px('Purchase', { value: r.total, num_items: payload.items.reduce((a, l) => a + l.qty, 0), content_ids: payload.items.map(l => String(l.id)), content_type: 'product', order_id: String(r.order_no) });
+    px('Lead', { value: r.total });
+    setTimeout(() => { location.href = url; }, 400);
   } catch (e) {
     const m = { closed: 'المطعم مغلق هسه.', phone: 'رقم الهاتف غير صحيح.', name: 'اكتب اسمك.', out_of_range: 'موقعك خارج منطقة التوصيل. تگدر تختار استلام من المطعم.',
       item_unavailable: 'أحد الأيتمات خلص. حدّث الصفحة.', too_many: 'طلبات كثيرة من نفس الرقم. انتظر شوية.', min_order: 'المبلغ أقل من الحد الأدنى.', location: 'حدد موقعك.', option: 'اختار الخيارات المطلوبة.', zone: 'اختار منطقتك من القائمة.', option_each: 'بالبوكس تگدر تختار واحد بس من كل نوع بركر.' };
