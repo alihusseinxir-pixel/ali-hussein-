@@ -79,6 +79,12 @@ h2{font-size:18px;margin:6px 0 12px}
 .tile.islate{box-shadow:0 0 0 3px var(--red)}
 .enable{background:#fff6d6;border:2px dashed var(--yellow);border-radius:16px;padding:12px;margin-bottom:12px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 details summary{cursor:pointer;font-weight:800;color:var(--blue);font-size:13px;margin-top:8px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}.chip{border:1.5px solid var(--line);background:#fff;border-radius:99px;padding:6px 12px;font-weight:800;color:var(--navy)}.chip.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.chart{width:100%;height:auto;display:block;margin-top:8px}.chart .ax{font-size:12px;fill:#5b6585;font-family:Cairo,sans-serif}.chart .vl{font-size:13px;font-weight:800;fill:#2c318b;font-family:Cairo,sans-serif}
+.ctip{position:fixed;z-index:100;background:#1d2166;color:#fff;border-radius:10px;padding:7px 11px;font-size:13px;line-height:1.6;pointer-events:none;display:none;box-shadow:0 4px 14px #0003}
+.chg{font-size:12px;font-weight:900;border-radius:99px;padding:1px 8px}.chg.up{background:#e8f7ee;color:#1f9d55}.chg.down{background:#fdecec;color:#e5484d}
+.ins{padding:7px 0;border-bottom:1px solid var(--line);font-size:14px}.ins:last-child{border:0}
+.heat{overflow-x:auto;margin-top:8px}.heat table{border-collapse:separate;border-spacing:2px;width:auto}.heat th{font-size:11px;color:var(--muted);padding:2px 4px;border:0;white-space:nowrap}.heat td{min-width:24px;height:26px;text-align:center;font-size:12px;font-weight:800;border-radius:5px;border:0;padding:0;cursor:pointer}
 </style>
 </head>
 <body>
@@ -91,7 +97,7 @@ details summary{cursor:pointer;font-weight:800;color:var(--blue);font-size:13px;
 <div id="app" style="display:none">
   <header><b>10 BUNZ · لوحة التحكم</b><span id="openState" class="pill"></span><a href="./" target="_blank" style="color:#fff;font-size:13px">الموقع ↗</a></header>
   <nav class="tabs" id="tabs">
-    <button data-t="handover">🛵 التسليم</button><button data-t="orders" class="on">الطلبات</button><button data-t="menu">المنيو والأسعار</button>
+    <button data-t="handover">🛵 التسليم</button><button data-t="orders" class="on">الطلبات</button><button data-t="sales">📊 المبيعات</button><button data-t="menu">المنيو والأسعار</button>
     <button data-t="delivery">التوصيل</button><button data-t="settings">الدوام والإعدادات</button><button data-t="qr">روابط وQR</button><button data-t="crm">👥 الزبائن والحملات</button><button data-t="calls" id="callsTab">📞 اتصلوا بيه والإشعارات</button>
   </nav>
   <div class="alertbar" id="alertBar"><span id="alertTxt"></span><button id="alertGo">افتح الطلبات</button></div>
@@ -103,6 +109,7 @@ details summary{cursor:pointer;font-weight:800;color:var(--blue);font-size:13px;
 <script src="config.js?v=6"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script src="sales.js?v=1"></script>
 <script>
 const $ = id => document.getElementById(id);
 let PIN = sessionStorage.getItem('bunz_pin') || '';
@@ -125,7 +132,7 @@ async function start() {
   poll = setInterval(async () => { await loadOrders(); await loadCalls(); if (TAB === 'orders' || TAB === 'handover') render(); }, 15000);
 }
 $('alertGo').onclick = () => $('tabs').querySelector('[data-t="handover"]').click();
-$('tabs').onclick = async e => { const t = e.target.dataset.t; if (!t) return; TAB = t; $('tabs').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === t)); await refresh(); if (t === 'calls') await loadCalls(true); if (t === 'crm') CUS = null; render(); };
+$('tabs').onclick = async e => { const t = e.target.dataset.t; if (!t) return; TAB = t; $('tabs').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === t)); await refresh(); if (t === 'calls') await loadCalls(true); if (t === 'crm') CUS = null; if (t === 'sales') SALES.raw = null, SALES.today = null; render(); };
 
 let AC = null;
 function tone(freqs, step, vol) { try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume(); freqs.forEach((f, i) => { const t = AC.currentTime + i * step, o = AC.createOscillator(), g = AC.createGain(); o.type = 'square'; o.frequency.value = f; o.connect(g); g.connect(AC.destination); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + step * .9); o.start(t); o.stop(t + step); }); } catch {} }
@@ -180,7 +187,7 @@ async function loadOrders(first) {
   lastMaxId = max; localStorage.setItem('bunz_last_seen', max);
   updateAlerts();
 }
-function render() { ({ orders, menu, delivery, settings, qr, calls, handover, crm })[TAB](); }
+function render() { ({ orders, menu, delivery, settings, qr, calls, handover, crm, sales: salesTab })[TAB](); }
 
 // ---------- customers + WhatsApp campaigns ----------
 let CUS = null, CBX = [];
