@@ -14,9 +14,14 @@ test("محل المبيعات القديم يتبدل اسمه، وتعديلا�
   assert.equal(rebrandSales(SALES_TENANT), null);
 });
 
-test("كل تبويب تجربة بالموقع إله محل وهمي على السيرفر", () => {
+test("تجربة الموقع إلها عيادة وهمية على السيرفر", () => {
   const html = fs.readFileSync("public/site/index.html", "utf8");
   const modes = [...html.matchAll(/data-mode="(\w+)"/g)].map((m) => m[1]);
-  assert.deepEqual(modes, ["clinic", "cosmetics", "cafe"]);
+  assert.deepEqual(modes, ["clinic"]);
   for (const m of modes) assert.ok(PROSPECTS.find((p) => p.slug === m)?.brand.sample, m);
+});
+
+test("الموقع للعيادات والمراكز بس: بدون أسعار وبدون كلمة محل", () => {
+  const text = fs.readFileSync("public/site/index.html", "utf8").replace(/<[^>]+>/g, " ");
+  assert.doesNotMatch(text, /محل|زبون|دينار|\d{2,3},000/);
 });

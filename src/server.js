@@ -321,7 +321,7 @@ app.post("/demo/lead", demoLimit, async (req, res) => {
     tenantId: sales.id,
     channel: "website",
     kind: "appointment",
-    summary: `طلب تجربة مجانية: ${lead.business || "محل"} (${lead.type || "؟"}) - ${lead.city || ""}`,
+    summary: `طلب تجربة مجانية: ${[lead.business || "عيادة", lead.type, lead.city].filter(Boolean).join(" · ")}`,
     customer_name: lead.name,
     phone: lead.phone,
     address: lead.city,

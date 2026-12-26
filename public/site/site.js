@@ -11,7 +11,24 @@
   label();
 }
 
-// التجربة الحية (محلات وهمية من seed.js) + نموذج طلب التجربة المجانية
+// قصة الموعد: بالنسخة المتحركة تتقدم ويا التمرير، وبالثابتة كلها ظاهرة
+{
+  const story = document.querySelector("#story");
+  let queued = false;
+  const step = () => {
+    queued = false;
+    const r = story.getBoundingClientRect();
+    const p = -r.top / (r.height - innerHeight);
+    story.dataset.step = document.documentElement.dataset.motion === "on" ? Math.min(4, Math.max(1, Math.floor(p * 4) + 1)) : 4;
+  };
+  const queue = () => { if (!queued) { queued = true; requestAnimationFrame(step); } };
+  addEventListener("scroll", queue, { passive: true });
+  addEventListener("resize", queue);
+  new MutationObserver(step).observe(document.documentElement, { attributes: true, attributeFilter: ["data-motion"] });
+  step();
+}
+
+// التجربة الحية (عيادة وهمية من seed.js) + نموذج طلب التجربة المجانية
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
@@ -19,25 +36,15 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const MODES = {
   clinic: {
     title: "عيادة لمسة",
-    intro: [["in", "هلو، بيش تنظيف الأسنان؟"], ["out", "هلا بيك! بـ 40,000 دينار. تحب أشوفلك موعد؟"]],
-    suggest: ["إي، باچر العصر", "بيش تنظيف البشرة؟"],
-  },
-  cosmetics: {
-    title: "روز بيوتي",
-    intro: [["in", "بشرتي دهنية وتلمع هواي"], ["out", "هلا بيج! أنصحج بمرطب جل خفيف بـ 14,000. أسجله إلج؟"]],
-    suggest: ["موجود كريم أساس درجة 120؟", "أريد سيروم فيتامين سي"],
-  },
-  cafe: {
-    title: "كوفي ركن",
-    intro: [["in", "شنو عدكم بارد ومو حلو هواي؟"], ["out", "هلا بيك! كولد برو بـ 6,000. تحب وياه كيكة التمر؟"]],
-    suggest: ["أحجز طاولة لـ 5 باچر؟", "شنو أكثر شي ينطلب؟"],
+    intro: [["in", "شكد تاخذ جلسة تنظيف الأسنان؟"], ["out", "أهلاً وسهلاً. الجلسة حوالي 45 دقيقة. تحب أرتبلك موعد؟"]],
+    suggest: ["أريد موعد باچر العصر", "عندي حساسية، يصير أسوي ليزر؟"],
   },
 };
 
-let mode = "clinic";
+const mode = document.querySelector("[data-mode]").dataset.mode;
 let busy = false;
 const sessions = {};
-const logs = { clinic: [], cosmetics: [], cafe: [] };
+const logs = { [mode]: [] };
 const sid = () => (sessions[mode] ||= Math.random().toString(36).slice(2, 12) + Date.now().toString(36));
 
 function render(typing = false) {
@@ -62,7 +69,7 @@ function render(typing = false) {
 async function ask(slug, text) {
   const res = await fetch("/demo/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sessionId: sid(), text, slug }) });
   const data = await res.json().catch(() => ({}));
-  return res.ok ? data : { reply: data.error || "صار خطأ، جرب مرة ثانية" };
+  return res.ok ? data : { reply: data.error || "حدث خطأ، حاول مرة ثانية" };
 }
 
 async function send(text) {
@@ -76,11 +83,11 @@ async function send(text) {
     const data = await (window.shtamurPreview || ask)(m, text);
     if (data.reply) logs[m].push({ who: "out", text: data.reply, buttons: data.buttons });
     for (const e of data.events || []) {
-      if (e.type === "order") logs[m].push({ who: "event", text: "انسجل باللوحة، ووصل إشعار لصاحب المحل" });
-      else logs[m].push({ who: "event", text: "المحادثة تحولت لموظف المحل" });
+      if (e.type === "order") logs[m].push({ who: "event", text: "سُجّل الموعد، ووصل إشعار إلى العيادة" });
+      else logs[m].push({ who: "event", text: "حُوّلت المحادثة إلى فريق العيادة" });
     }
   } catch {
-    logs[m].push({ who: "out", text: "الاتصال انقطع، جرب مرة ثانية" });
+    logs[m].push({ who: "out", text: "انقطع الاتصال، حاول مرة ثانية" });
   }
   busy = false;
   render();
@@ -93,14 +100,6 @@ $("#chatForm").addEventListener("submit", (e) => {
   $("#chatInput").value = "";
   send(v);
 });
-document.querySelectorAll(".tab").forEach((t) =>
-  t.addEventListener("click", () => {
-    if (busy) return;
-    mode = t.dataset.mode;
-    document.querySelectorAll(".tab").forEach((x) => x.setAttribute("aria-pressed", String(x === t)));
-    render();
-  })
-);
 render();
 
 $("#leadForm").addEventListener("submit", async (e) => {
@@ -110,14 +109,14 @@ $("#leadForm").addEventListener("submit", async (e) => {
   const msg = $("#leadMsg");
   btn.disabled = true;
   msg.className = "lead-msg";
-  msg.textContent = "جاي يرسل…";
+  msg.textContent = "جارٍ الإرسال…";
   try {
-    if (window.shtamurPreview) throw new Error("هاي معاينة. النموذج يستلم الطلبات بعد نشر الموقع.");
+    if (window.shtamurPreview) throw new Error("هذه معاينة. النموذج يستلم الطلبات بعد نشر الموقع.");
     const res = await fetch("/demo/lead", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.fromEntries(new FormData(f))) });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || "صار خطأ، جرب مرة ثانية");
+    if (!res.ok) throw new Error(data.error || "حدث خطأ، حاول مرة ثانية");
     msg.classList.add("ok");
-    msg.textContent = "وصلنا طلبك، ونتواصل وياك على الواتساب.";
+    msg.textContent = "وصلنا طلبك، وسنتواصل معك على الواتساب.";
     f.reset();
   } catch (err) {
     msg.classList.add("err");
