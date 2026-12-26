@@ -19,11 +19,17 @@ test("الموقع للعيادات والمراكز بس: بدون أسعار �
   assert.doesNotMatch(text, /محل|زبون|دينار|\d{2,3},000/);
 });
 
-test("كل صور مشهد العيادة موجودة", () => {
+test("ملفات مشهد العيادة موجودة وفهرسها مطابق", () => {
   const js = fs.readFileSync("public/site/site.js", "utf8");
-  for (const set of ["wide", "tall"]) {
-    const times = JSON.parse(js.match(new RegExp(`${set}: (\\[.*?\\])`))[1]);
-    assert.ok(times.every((t, i) => !i || t > times[i - 1]), set);
-    times.forEach((_, i) => assert.ok(fs.existsSync(`public/site/film/${set}-${String(i).padStart(3, "0")}.webp`), `${set} ${i}`));
+  const files = [...js.matchAll(/"(film\/(?:wide|tall)-\w+\.bin)"/g)].map((m) => m[1]);
+  assert.equal(files.length, 2);
+  for (const f of files) {
+    const buf = fs.readFileSync(`public/site/${f}`);
+    const head = buf.readUInt32LE(0);
+    const { times, order, sizes } = JSON.parse(buf.subarray(4, 4 + head));
+    assert.ok(times[0] === 0 && times.at(-1) === 5 && times.every((t, i) => !i || t > times[i - 1]), f);
+    assert.deepEqual([...order].sort((a, b) => a - b), times.map((_, i) => i));
+    assert.equal(4 + head + sizes.reduce((a, b) => a + b, 0), buf.length);
+    assert.equal(buf.subarray(4 + head + 8, 4 + head + 12).toString(), "WEBP");
   }
 });

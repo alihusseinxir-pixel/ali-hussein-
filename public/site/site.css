@@ -121,7 +121,7 @@ legend { font-weight: 600; font-size: 16px; padding: 0; margin-bottom: 8px; }
 [data-motion="on"] .hero .btn { animation: soft .9s .58s var(--ease) both; }
 
 /* القصة: الشاشة تثبت والمحادثة تتقدم ويا التمرير */
-[data-motion="on"] .story { height: 480vh; padding: 0; }
+[data-motion="on"] .story { height: 580vh; padding: 0; }
 [data-motion="on"] .pin { position: sticky; top: 0; height: 100vh; height: 100svh; display: grid; align-items: center; overflow: hidden; }
 [data-motion="on"] .acts { gap: 0; }
 [data-motion="on"] .acts li { grid-area: 1 / 1; opacity: 0; transform: translateY(-36px); transition: opacity .3s, transform .6s var(--ease); }
