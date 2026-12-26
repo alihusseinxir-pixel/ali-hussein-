@@ -12,215 +12,125 @@
   <link rel="icon" href="brand/icon.svg" type="image/svg+xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Baloo+Bhaijaan+2:wght@700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="site.css" />
+  <script>
+    // نسختين من نفس الموقع: متحركة (الأساس) وثابتة (‎?motion=off أو زر آخر الصفحة، أو إذا الجهاز طالب تقليل الحركة)
+    {
+      let m = new URLSearchParams(location.search).get("motion");
+      try { m ||= localStorage.getItem("motion"); } catch {}
+      m ||= matchMedia("(prefers-reduced-motion: reduce)").matches ? "off" : "on";
+      document.documentElement.dataset.motion = m === "off" ? "off" : "on";
+    }
+  </script>
 </head>
 <body>
-  <header class="nav">
-    <div class="wrap nav-in">
-      <a href="#top" class="logo"><img src="brand/logo.svg" alt="شتأمر" width="134" height="48" /></a>
-      <nav aria-label="أقسام الصفحة">
-        <a href="#services">الخدمات</a>
-        <a href="#business">لأي شغل</a>
-        <a href="#platforms">المنصات</a>
-        <a href="#pricing">الأسعار</a>
-        <a href="#faq">أسئلة</a>
-      </nav>
-      <a href="#trial" class="btn sm">أسبوع مجاني</a>
-    </div>
+  <header class="nav wrap">
+    <a href="#top" class="logo"><img src="brand/logo-white.svg" alt="شتأمر" width="140" height="50" /></a>
+    <a href="#pricing" class="link">الأسعار</a>
   </header>
 
   <main id="top">
   <section class="hero">
-    <div class="wrap hero-in">
+    <div class="wrap two">
       <div>
         <h1>زبونك يسأل، وشتأمر يجاوب.</h1>
-        <p class="lead">منصة وحدة تستقبل كل رسائل وتعليقات زبائنك، ترد عليها باللهجة العراقية، وتثبت الحجز أو الطلب بدون خربطة. حتى وانت نايم.</p>
-        <div class="cta">
-          <a href="#trial" class="btn gold">ابدأ أسبوع مجاني</a>
-          <a href="#services" class="btn line">شوف كل الخدمات</a>
-        </div>
-        <p class="for">للعيادات، الكوزمتيك، الكوفيات، المطاعم، الصالونات والمتاجر.</p>
+        <p class="lead">يرد على رسائلك ويثبت الحجز، حتى وانت نايم.</p>
+        <a href="#trial" class="btn gold">أسبوع مجاني</a>
       </div>
-      <div class="demo" id="demo">
+      <div class="scene" role="img" aria-label="زبونة تسأل عن موعد، وشتأمر يثبته">
+        <svg viewBox="0 0 480 480" aria-hidden="true"><path d="M134 20H346A114 114 0 0 1 460 134V443A17 17 0 0 1 432 456L382 416H134A114 114 0 0 1 20 302V134A114 114 0 0 1 134 20Z" fill="#fff"/><path d="M120 230V276A60 60 0 0 0 240 276V246M240 276A60 60 0 0 0 360 276V218" fill="none" stroke="#1b3a9e" stroke-width="54" stroke-linecap="round" stroke-linejoin="round"/><g fill="#f6b42c"><circle class="dot" cx="281" cy="148" r="31"/><circle class="dot" cx="240" cy="91" r="31"/><circle class="dot" cx="199" cy="148" r="31"/></g></svg>
+        <span class="msg ask">عدكم موعد باچر؟</span>
+        <span class="msg ok">انحجز، 5:30</span>
+      </div>
+    </div>
+  </section>
+
+  <section id="services" class="wrap services">
+    <article class="two">
+      <div><h2>يرد</h2><p>كل رسائلك وتعليقاتك بمكان واحد.</p></div>
+      <div class="pic blue inbox" aria-hidden="true"><i>انستغرام</i><i>فيسبوك</i><i>تيك توك</i><i>واتساب</i></div>
+    </article>
+    <article class="two">
+      <div><h2>يحجز</h2><p>يثبت الموعد والطلب بدون خربطة.</p></div>
+      <div class="pic gold cal" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i class="hit">5:30</i><i></i><i></i><i></i><i></i><i></i></div>
+    </article>
+    <article class="two">
+      <div><h2>ينشر</h2><p>ارفع الفيديو مرة، وينزل على ثلاث منصات.</p></div>
+      <div class="pic deep reels" aria-hidden="true"><i></i><i></i><i></i></div>
+    </article>
+  </section>
+
+  <section class="try">
+    <div class="wrap two">
+      <div>
+        <h2>جربه هسه</h2>
+        <p>اسأله كأنك زبون.</p>
         <div class="tabs" role="group" aria-label="اختار نوع المحل">
           <button type="button" class="tab" data-mode="clinic" aria-pressed="true">عيادة</button>
           <button type="button" class="tab" data-mode="cosmetics" aria-pressed="false">كوزمتيك</button>
           <button type="button" class="tab" data-mode="cafe" aria-pressed="false">كوفي</button>
         </div>
-        <div class="phone">
-          <div class="phone-top"><img src="brand/profile.svg" alt="" width="42" height="42" /><div><b id="demoTitle"></b><small>محل وهمي للعرض</small></div></div>
-          <div id="chat" class="chat" aria-live="polite"></div>
-          <div id="suggest" class="suggest"></div>
-          <form id="chatForm" class="composer">
-            <input id="chatInput" maxlength="500" autocomplete="off" aria-label="رسالتك" placeholder="اكتب كأنك زبون…" />
-            <button class="btn sm" type="submit">دز</button>
-          </form>
-        </div>
+      </div>
+      <div class="phone">
+        <div class="phone-top"><b id="demoTitle"></b><small>محل وهمي</small></div>
+        <div id="chat" class="chat" aria-live="polite"></div>
+        <div id="suggest" class="suggest"></div>
+        <form id="chatForm" class="composer">
+          <input id="chatInput" maxlength="500" autocomplete="off" aria-label="رسالتك" placeholder="اكتب سؤالك" />
+          <button class="btn" type="submit">دز</button>
+        </form>
       </div>
     </div>
   </section>
 
-  <section class="band gold">
-    <div class="wrap">
-      <h2>من تعليق على منشور لموعد محجوز</h2>
-      <ol class="path">
-        <li><span class="who">الزبونة تعلق</span><p class="say">بيش جلسة تنظيف البشرة؟</p></li>
-        <li><span class="who">شتأمر يرد عالتعليق</span><p class="say us">هلا بيج! الجلسة بـ 35 ألف، ودزينالج التفاصيل بالخاص.</p></li>
-        <li><span class="who">يكمل بالخاص</span><p class="say us">عدنا باچر الساعة 4 أو 5 ونص. ياهو يناسبج؟</p></li>
-        <li><span class="who">الموعد يتسجل</span><p class="say done">باچر، 5:30 العصر. انحجز بالجدول، ووصلك إشعار.</p></li>
-      </ol>
+  <section id="pricing" class="wrap pricing">
+    <h2>الأسعار</h2>
+    <div class="plans">
+      <div><h3>الأساسية</h3><p class="price">75,000</p><p>منصة وحدة</p></div>
+      <div class="best"><h3>الكاملة</h3><p class="price">150,000</p><p>كل رسائلك ويا الحجز</p></div>
+      <div><h3>التعليقات والنشر</h3><p class="price">اسألنا</p><p>حسب عدد صفحاتك</p></div>
     </div>
+    <p class="note">دينار بالشهر. بدون عقد.</p>
   </section>
 
-  <section id="services" class="band">
-    <div class="wrap">
-      <h2>كل الخدمات بمكان واحد</h2>
-      <p class="sub">بدل ما تفتح ثلاث تطبيقات وتدور منو ما انرد عليه، تفتح لوحة وحدة.</p>
-      <div class="svc">
-        <div>
-          <h3>يرد</h3>
-          <dl>
-            <dt>صندوق واحد لكل الرسائل</dt><dd>انستغرام وفيسبوك وتيك توك بلوحة وحدة، وواتساب بربط منفصل.</dd>
-            <dt>رد 24 ساعة بالعراقي</dt><dd>يجاوب من معلومات محلك بس. إذا ما يعرف، يگول أتأكدلك ويحولها لموظفك.</dd>
-            <dt>الرد على التعليقات</dt><dd>تلقائي، أو يكتب الرد وينتظر موافقتك.</dd>
-            <dt>يفهم الصور</dt><dd>الزبون يدز صورة منتج ويگول «أريد هذا»، ويعرف شنو يقصد.</dd>
-          </dl>
-        </div>
-        <div>
-          <h3>يبيع ويحجز</h3>
-          <dl>
-            <dt>تثبيت الحجوزات</dt><dd>يعرض الأوقات الفارغة بس، وما يحجز وقت ممتلئ.</dd>
-            <dt>تثبيت الطلبات</dt><dd>يحسب المجموع، ياخذ العنوان، ويسجل الطلب باللوحة.</dd>
-            <dt>موجود لو خلصان</dt><dd>يعرف المخزون. وإذا المنتج خلصان، يقترح بديل متوفر.</dd>
-            <dt>أسلوب مبيعات</dt><dd>يرشح المناسب، يقترح شي يكمله، ويذكّر المتردد مرة وحدة بس.</dd>
-          </dl>
-        </div>
-        <div>
-          <h3>يرتبلك شغلك</h3>
-          <dl>
-            <dt>ارفع الفيديو مرة وحدة</dt><dd>وينزل على انستغرام وفيسبوك وتيك توك، هسه أو بموعد تحدده.</dd>
-            <dt>تحويل للموظف</dt><dd>الزبون الزعلان والسؤال الصعب يوصلون لموظفك ويه إشعار.</dd>
-            <dt>تقرير كل يوم</dt><dd>كم رسالة، كم طلب، وين ضاع زبون وليش.</dd>
-            <dt>يتعلم منك</dt><dd>صحح أي رد مرة وحدة، ويستخدم التصحيح بالمرات الجاية.</dd>
-          </dl>
-        </div>
-      </div>
-      <div class="soon">
-        <h3>جاي بالطريق</h3>
-        <ul><li>تذكير وتأكيد مواعيد العيادات</li><li>فهم الرسائل الصوتية</li><li>إرسال الطلب لشركة التوصيل مباشرة</li></ul>
-      </div>
-    </div>
-  </section>
-
-  <section id="business" class="band tint">
-    <div class="wrap">
-      <h2>مرتب على شغلك انت</h2>
-      <p class="sub">النظام نفسه، بس الأسئلة والقائمة والحجز تتغير حسب نوع المحل.</p>
-      <div class="biz">
-        <article><h3>عيادة تجميل</h3><p>يجاوب عن أسعار الجلسات ويحجز الموعد. ما يشخص وما يوصف علاج، والسؤال الطبي يتحول للطبيب.</p></article>
-        <article><h3>عيادة أسنان</h3><p>يعرض الخدمات والأسعار والأوقات الفارغة، ويثبت موعد الفحص باسم المراجع ورقمه.</p></article>
-        <article><h3>كوزمتيك</h3><p>يسأل عن نوع البشرة، يرشح المنتج والدرجة، ويگول شنو موجود وشنو خلصان.</p></article>
-        <article><h3>كوفي ومطعم</h3><p>يعرف المنيو، ياخذ الطلب، يحجز الطاولة، ويقترح شي يطلع وياه.</p></article>
-        <article><h3>صالون</h3><p>يعرض الخدمات وأسعارها ويحجز بالوقت الفارغ بدون تداخل.</p></article>
-        <article><h3>ملابس ومتاجر</h3><p>يجاوب عن القياس واللون والسعر والتوصيل، ويسجل الطلب كامل.</p></article>
-      </div>
-    </div>
-  </section>
-
-  <section id="platforms" class="band">
-    <div class="wrap">
-      <h2>شنو يشتغل على كل منصة</h2>
-      <p class="sub">نگولها من البداية، حتى ماكو مفاجآت بعد الاشتراك.</p>
-      <table class="stack">
-        <thead><tr><th>المنصة</th><th>الرسائل</th><th>التعليقات</th><th>نشر الفيديو</th></tr></thead>
+  <section id="faq" class="wrap faq">
+    <details><summary>كل الخدمات</summary>
+      <ul class="cols"><li>رد 24 ساعة بالعراقي</li><li>رد على التعليقات</li><li>فهم صور المنتجات</li><li>حجز المواعيد</li><li>تسجيل الطلبات</li><li>معرفة المخزون</li><li>نشر الفيديو</li><li>تحويل للموظف</li><li>تقرير يومي</li></ul>
+      <p><b>قريباً:</b> تذكير المواعيد، الرسائل الصوتية، شركات التوصيل.</p>
+    </details>
+    <details><summary>المنصات</summary>
+      <table>
+        <thead><tr><th></th><th>رسائل</th><th>تعليقات</th><th>نشر</th></tr></thead>
         <tbody>
-          <tr><th>انستغرام</th><td data-l="الرسائل" class="y">يرد</td><td data-l="التعليقات" class="y">يرد</td><td data-l="نشر الفيديو" class="y">تلقائي</td></tr>
-          <tr><th>فيسبوك</th><td data-l="الرسائل" class="y">يرد</td><td data-l="التعليقات" class="y">يرد</td><td data-l="نشر الفيديو" class="y">تلقائي</td></tr>
-          <tr><th>تيك توك</th><td data-l="الرسائل" class="y">يرد إذا الزبون راسل أول</td><td data-l="التعليقات" class="y">يرد</td><td data-l="نشر الفيديو" class="y">تلقائي</td></tr>
-          <tr><th>واتساب</th><td data-l="الرسائل" class="y">يرد، ويحتاج رقم خاص</td><td data-l="التعليقات">ما بيه تعليقات</td><td data-l="نشر الفيديو">ما ينطبق</td></tr>
-          <tr><th>سناب شات</th><td data-l="الرسائل">المنصة ما تسمح</td><td data-l="التعليقات">المنصة ما تسمح</td><td data-l="نشر الفيديو">نجهز الفيديو والنص، وتنشره بنفسك</td></tr>
+          <tr><th>انستغرام</th><td>نعم</td><td>نعم</td><td>نعم</td></tr>
+          <tr><th>فيسبوك</th><td>نعم</td><td>نعم</td><td>نعم</td></tr>
+          <tr><th>تيك توك</th><td>إذا راسلك أول</td><td>نعم</td><td>نعم</td></tr>
+          <tr><th>واتساب</th><td>برقم خاص</td><td>لا</td><td>لا</td></tr>
+          <tr><th>سناب شات</th><td>لا</td><td>لا</td><td>تنشره بنفسك</td></tr>
         </tbody>
       </table>
-    </div>
+    </details>
+    <details><summary>شلون نبدي؟</summary><p>تنطينا أسعارك ودوامك، وتربط حساباتك برابط رسمي بدون كلمة سر. عادة من يوم لـ 3 أيام.</p></details>
+    <details><summary>إذا غلط بالرد؟</summary><p>تصححه مرة ويتعلم، وتگدر تستلم المحادثة بأي وقت. والسؤال الطبي يتحول للطبيب.</p></details>
+    <details><summary>عندي أكثر من فرع؟</summary><p>كل فرع إضافي 50,000 دينار بالشهر.</p></details>
   </section>
 
-  <section class="band blue">
-    <div class="wrap">
-      <h2>شلون نبدي وياك</h2>
-      <ol class="steps">
-        <li><b>تتركلنا رقمك</b><span>ونتواصل وياك نفهم شغلك.</span></li>
-        <li><b>تدزلنا معلوماتك</b><span>الأسعار، الدوام، التوصيل، وأكثر أسئلة تنسأل.</span></li>
-        <li><b>تربط حساباتك بنفسك</b><span>من رابط رسمي. ما نطلب منك كلمة السر.</span></li>
-        <li><b>أسبوع بموافقتك</b><span>ردود التعليقات ما تنزل إلا تشوفها. وبعدها تقرر.</span></li>
-      </ol>
-    </div>
-  </section>
-
-  <section id="pricing" class="band">
-    <div class="wrap">
-      <h2>الأسعار</h2>
-      <p class="sub">أول أسبوع مجاني، والتركيب علينا. ماكو عقد، وتلغي بأي وقت.</p>
-      <div class="plans">
-        <div class="plan">
-          <h3>الأساسية</h3>
-          <p class="price">75,000 <small>دينار بالشهر</small></p>
-          <ul><li>محل واحد ومنصة وحدة</li><li>رد بالعراقي 24 ساعة</li><li>تسجيل الطلبات</li><li>تحويل للموظف وإشعارات</li><li>لوحة تحكم بالعربي</li></ul>
-          <a href="#trial" class="btn line-blue full">جربها أسبوع</a>
-        </div>
-        <div class="plan best">
-          <h3>الكاملة</h3>
-          <p class="price">150,000 <small>دينار بالشهر</small></p>
-          <ul><li>رسائل كل منصاتك</li><li>حجز المواعيد</li><li>اقتراحات البيع ومتابعة المتردد</li><li>يفهم الصور ويتذكر الزبون</li><li>تقرير يومي</li></ul>
-          <a href="#trial" class="btn gold full">جربها أسبوع</a>
-        </div>
-        <div class="plan">
-          <h3>التعليقات والنشر</h3>
-          <p class="price ask">حسب عدد صفحاتك</p>
-          <ul><li>كل اللي بالباقة الكاملة</li><li>الرد على التعليقات</li><li>نشر الفيديو على 3 منصات</li><li>دخول خاص لصاحب المحل</li></ul>
-          <a href="#trial" class="btn line-blue full">اسألنا عن السعر</a>
-        </div>
-      </div>
-      <p class="note">فرع إضافي لنفس المحل: 50,000 دينار بالشهر.</p>
-    </div>
-  </section>
-
-  <section id="faq" class="band tint">
-    <div class="wrap narrow">
-      <h2>أسئلة تنسأل هواي</h2>
-      <details><summary>لازم أعرف برمجة؟</summary><p>لا. احنا نركب كلشي، وانت تكتب معلومات محلك بلوحة سهلة بالعربي.</p></details>
-      <details><summary>شكد ياخذ التركيب؟</summary><p>عادة من يوم لـ 3 أيام، وبعض الحسابات تنتظر موافقة المنصة على الربط.</p></details>
-      <details><summary>إذا غلط بالرد؟</summary><p>تگدر تستلم أي محادثة بأي وقت، وتصحح الرد حتى يتعلم منه. وردود التعليقات تگدر تخليها ما تنزل إلا بموافقتك.</p></details>
-      <details><summary>يخترع أسعار أو عروض؟</summary><p>مبني حتى يجاوب من المعلومات اللي انت كاتبها بس. وإذا ما يعرف الجواب، يحول السؤال لموظفك.</p></details>
-      <details><summary>ينطي نصيحة طبية بالعيادات؟</summary><p>لا. يجاوب عن الأسعار والمواعيد، وأي سؤال طبي يتحول للطبيب.</p></details>
-      <details><summary>يفهم الرسائل الصوتية؟</summary><p>هسه يفهم النص والصور، والصوت جاي بالطريق.</p></details>
-    </div>
-  </section>
-
-  <section id="trial" class="band gold">
-    <div class="wrap trial">
-      <div>
-        <h2>جربه أسبوع على محلك، مجاناً</h2>
-        <p class="big">اترك رقمك ونتواصل وياك، ونجهزه على أسعارك ودوامك وأسلوبك.</p>
-      </div>
+  <section id="trial" class="trial">
+    <div class="wrap two">
+      <h2>أول أسبوع علينا.</h2>
       <form id="leadForm" class="lead-form">
         <label>اسمك<input id="l-name" name="name" required maxlength="120" autocomplete="name" /></label>
-        <label>رقم الواتساب<input id="l-phone" name="phone" required inputmode="tel" maxlength="20" dir="ltr" placeholder="07xx xxx xxxx" autocomplete="tel" /></label>
+        <label>رقم الواتساب<input id="l-phone" name="phone" required inputmode="tel" maxlength="20" dir="ltr" autocomplete="tel" /></label>
         <label>اسم المحل<input id="l-biz" name="business" maxlength="120" /></label>
-        <label>نوع المحل
-          <select id="l-type" name="type"><option>عيادة تجميل</option><option>عيادة أسنان</option><option>كوزمتيك</option><option>كوفي</option><option>مطعم</option><option>صالون</option><option>ملابس أو متجر</option><option>غير ذلك</option></select>
-        </label>
-        <label class="w2">المدينة<input id="l-city" name="city" maxlength="60" placeholder="بغداد" /></label>
-        <label class="w2">شي تحب تگوله؟ (اختياري)<textarea id="l-notes" name="notes" maxlength="500" rows="2"></textarea></label>
         <input name="website" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true" />
-        <button class="btn w2" type="submit">احجزلي الأسبوع المجاني</button>
-        <p id="leadMsg" class="lead-msg w2" role="status"></p>
+        <button class="btn gold" type="submit">ابدأ</button>
+        <p id="leadMsg" class="lead-msg" role="status"></p>
       </form>
     </div>
+    <footer class="wrap foot"><a href="/admin/">دخول أصحاب المحلات</a><button type="button" id="motion"></button></footer>
   </section>
   </main>
-
-  <footer class="foot"><div class="wrap"><img src="brand/logo-white.svg" alt="شتأمر" width="150" height="54" /><a href="/admin/">دخول أصحاب المحلات</a></div></footer>
   <script src="site.js"></script>
 </body>
 </html>

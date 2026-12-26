@@ -1,3 +1,16 @@
+// زر متحرك/ثابت
+{
+  const root = document.documentElement;
+  const btn = document.querySelector("#motion");
+  const label = () => (btn.textContent = root.dataset.motion === "on" ? "إيقاف الحركة" : "تشغيل الحركة");
+  btn.addEventListener("click", () => {
+    root.dataset.motion = root.dataset.motion === "on" ? "off" : "on";
+    try { localStorage.setItem("motion", root.dataset.motion); } catch {}
+    label();
+  });
+  label();
+}
+
 // التجربة الحية (محلات وهمية من seed.js) + نموذج طلب التجربة المجانية
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -6,18 +19,18 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const MODES = {
   clinic: {
     title: "عيادة لمسة",
-    intro: [["in", "هلو، بيش تنظيف الأسنان؟"], ["out", "هلا بيك! تنظيف الأسنان بـ 40,000 دينار، والجلسة حوالي 45 دقيقة. تحب أشوفلك موعد؟"]],
-    suggest: ["إي، باچر العصر", "بيش تنظيف البشرة؟", "وين موقعكم؟", "عندي حساسية، يصير أسوي ليزر؟"],
+    intro: [["in", "هلو، بيش تنظيف الأسنان؟"], ["out", "هلا بيك! بـ 40,000 دينار. تحب أشوفلك موعد؟"]],
+    suggest: ["إي، باچر العصر", "بيش تنظيف البشرة؟"],
   },
   cosmetics: {
     title: "روز بيوتي",
-    intro: [["in", "بشرتي دهنية وتلمع هواي"], ["out", "هلا بيج! للبشرة الدهنية أنصحج بمرطب جل خفيف بـ 14,000، خفيف وما يلمع. تستخدمين غسول هسه؟"]],
-    suggest: ["موجود كريم أساس درجة 120؟", "أريد سيروم فيتامين سي", "شكد التوصيل للبصرة؟", "المنتجات أصلية؟"],
+    intro: [["in", "بشرتي دهنية وتلمع هواي"], ["out", "هلا بيج! أنصحج بمرطب جل خفيف بـ 14,000. أسجله إلج؟"]],
+    suggest: ["موجود كريم أساس درجة 120؟", "أريد سيروم فيتامين سي"],
   },
   cafe: {
     title: "كوفي ركن",
-    intro: [["in", "شنو عدكم بارد ومو حلو هواي؟"], ["out", "هلا بيك! عدنا كولد برو بـ 6,000 وآيس أمريكانو بـ 4,500. تحب وياه كيكة التمر؟"]],
-    suggest: ["أريد أحجز طاولة لـ 5 باچر الساعة 7", "شنو أكثر شي ينطلب؟", "عدكم حليب لوز؟", "توصلون للمنصور؟"],
+    intro: [["in", "شنو عدكم بارد ومو حلو هواي؟"], ["out", "هلا بيك! كولد برو بـ 6,000. تحب وياه كيكة التمر؟"]],
+    suggest: ["أحجز طاولة لـ 5 باچر؟", "شنو أكثر شي ينطلب؟"],
   },
 };
 
@@ -38,7 +51,7 @@ function render(typing = false) {
         const chips = x.buttons?.length ? `<div class="chips">${x.buttons.map((b) => `<button type="button" data-q="${esc(b)}">${esc(b)}</button>`).join("")}</div>` : "";
         return `<div class="bubble ${x.who}">${esc(x.text)}${chips}</div>`;
       })
-      .join("") + (typing ? '<div class="typing">يكتب الآن…</div>' : "");
+      .join("") + (typing ? '<div class="typing" role="status" aria-label="يكتب الآن"><i></i><i></i><i></i></div>' : "");
   $("#chat").scrollTop = $("#chat").scrollHeight;
   $("#chat").querySelectorAll("[data-q]").forEach((b) => (b.onclick = () => send(b.dataset.q)));
   $("#suggest").innerHTML = log.length ? "" : m.suggest.map((q) => `<button type="button">${esc(q)}</button>`).join("");
@@ -96,7 +109,7 @@ $("#leadForm").addEventListener("submit", async (e) => {
   const btn = f.querySelector("button[type=submit]");
   const msg = $("#leadMsg");
   btn.disabled = true;
-  msg.className = "lead-msg w2";
+  msg.className = "lead-msg";
   msg.textContent = "جاي يرسل…";
   try {
     if (window.shtamurPreview) throw new Error("هاي معاينة. النموذج يستلم الطلبات بعد نشر الموقع.");
