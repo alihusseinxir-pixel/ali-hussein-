@@ -19,7 +19,9 @@
     queued = false;
     const r = story.getBoundingClientRect();
     const p = -r.top / (r.height - innerHeight);
-    story.dataset.step = document.documentElement.dataset.motion === "on" ? Math.min(4, Math.max(1, Math.floor(p * 4) + 1)) : 4;
+    // على الموبايل اللوجو يمر من مكان الكتابة ببداية المشهد الرابع، فتنتظره
+    const passing = innerWidth / innerHeight < 0.9 && p > 0.755 && p < 0.85;
+    story.dataset.step = document.documentElement.dataset.motion !== "on" ? 4 : r.top > innerHeight * 0.12 || passing ? 0 : Math.min(4, Math.max(1, Math.floor(p * 4) + 1));
   };
   const queue = () => { if (!queued) { queued = true; requestAnimationFrame(step); } };
   addEventListener("scroll", queue, { passive: true });
@@ -28,142 +30,121 @@
   step();
 }
 
-// التجربة الحية (عيادة وهمية من seed.js) + نموذج طلب التجربة المجانية
-const $ = (s) => document.querySelector(s);
-const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-
-// عيادة لمسة الوهمية تبين بالبداية، وبعد ما الزائر يكتب اسم عيادته ترد المحادثة باسمها
-const TYPES = {
-  beauty: { label: "تجميل", services: ["استشارة تجميل", "ليزر", "تنظيف بشرة", "بوتوكس وفيلر"] },
-  dental: { label: "أسنان", services: ["كشف أسنان", "تنظيف", "تبييض", "تقويم"] },
-  medical: { label: "طبية", services: ["كشف طبي", "مراجعة", "جلدية", "تغذية"] },
-};
-const sampleChat = {
-  title: "عيادة لمسة",
-  note: "عيادة افتراضية",
-  slug: $("#demo").dataset.mode,
-  log: [{ who: "in", text: "شكد تاخذ جلسة تنظيف الأسنان؟" }, { who: "out", text: "أهلاً وسهلاً. الجلسة حوالي 45 دقيقة. تحب أرتبلك موعد؟" }],
-  suggest: ["أريد موعد باچر العصر", "عندي حساسية، يصير أسوي ليزر؟"],
-};
-const newSid = () => Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
-let chat = { ...sampleChat, sid: newSid(), fresh: true };
-let busy = false;
-
-function render(typing = false) {
-  $("#chat").innerHTML =
-    chat.log
-      .map((x) => {
-        if (x.who === "event") return `<div class="event">${esc(x.text)}</div>`;
-        const chips = x.buttons?.length ? `<div class="chips">${x.buttons.map((b) => `<button type="button" data-q="${esc(b)}">${esc(b)}</button>`).join("")}</div>` : "";
-        return `<div class="bubble ${x.who}">${esc(x.text)}${chips}</div>`;
-      })
-      .join("") + (typing ? '<div class="typing" role="status" aria-label="يكتب الآن"><i></i><i></i><i></i></div>' : "");
-  $("#chat").scrollTop = $("#chat").scrollHeight;
-  $("#chat").querySelectorAll("[data-q]").forEach((b) => (b.onclick = () => send(b.dataset.q)));
-  $("#suggest").innerHTML = chat.fresh ? chat.suggest.map((q) => `<button type="button">${esc(q)}</button>`).join("") : "";
-  $("#suggest").querySelectorAll("button").forEach((b) => (b.onclick = () => send(b.textContent)));
-  $("#demoTitle").textContent = chat.title;
-  $("#demoNote").textContent = chat.note;
-}
-
-async function ask(c, text) {
-  const res = await fetch("/demo/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sessionId: c.sid, text, ...(c.clinic ? { clinic: c.clinic } : { slug: c.slug }) }) });
-  const data = await res.json().catch(() => ({}));
-  return res.ok ? data : { reply: data.error || "حدث خطأ، حاول مرة ثانية" };
-}
-
-async function send(text) {
-  text = String(text || "").trim();
-  if (!text || busy) return;
-  busy = true;
-  const c = chat;
-  c.fresh = false;
-  c.log.push({ who: "in", text });
-  render(true);
-  try {
-    const data = await (window.shtamurPreview || ask)(c, text);
-    if (data.reply) c.log.push({ who: "out", text: data.reply, buttons: data.buttons });
-    for (const e of data.events || []) c.log.push({ who: "event", text: e.type === "order" ? "سُجّل الموعد، ووصل إشعار إلى العيادة" : "حُوّلت المحادثة إلى فريق العيادة" });
-  } catch {
-    c.log.push({ who: "out", text: "انقطع الاتصال، حاول مرة ثانية" });
-  }
-  busy = false;
-  render();
-}
-
-$("#chatForm").addEventListener("submit", (e) => {
-  e.preventDefault();
-  if (busy) return;
-  const v = $("#chatInput").value;
-  $("#chatInput").value = "";
-  send(v);
-});
-
-// إعداد العيادة: الاسم والتخصص والخدمات والدوام
-const hourLabel = (h) => `${h % 12 || 12} ${h < 12 ? "صباحاً" : h < 15 ? "ظهراً" : h < 18 ? "عصراً" : "مساءً"}`;
-const hourOptions = (a, b, sel) => Array.from({ length: b - a + 1 }, (_, i) => a + i).map((h) => `<option value="${h}"${h === sel ? " selected" : ""}>${hourLabel(h)}</option>`).join("");
-function showServices(type) {
-  $("#c-services").innerHTML = TYPES[type].services.map((s, i) => `<label><input type="checkbox" name="services" value="${i}" checked />${s}</label>`).join("");
-}
-function startClinic() {
-  if (busy) return;
-  const f = new FormData($("#clinicForm"));
-  const clinic = { name: String(f.get("name")).trim(), type: f.get("type"), services: f.getAll("services").map(Number), from: Number(f.get("from")), to: Number(f.get("to")) };
-  if (clinic.name.length < 2) return $("#c-name").focus();
-  chat = {
-    title: clinic.name,
-    note: "تجربة",
-    clinic,
-    sid: newSid(),
-    fresh: true,
-    log: [{ who: "out", text: `أهلاً وسهلاً بك في ${clinic.name}. كيف نساعدك؟` }],
-    suggest: ["شنو خدماتكم؟", "أريد موعد باچر", "آخذ علاج، تناسبني الجلسة؟"],
+// مشهد العيادة: صور مصيّرة مسبقاً (web/render) تتبدل ويا التمرير. الرقم = وقت كل صورة: 0 إلى 1 الواجهة، 1 إلى 5 مشاهد القصة الأربعة
+{
+  const SETS = {
+    wide: [0.0, 0.302, 0.484, 0.56, 0.614, 0.658, 0.696, 0.728, 0.758, 0.784, 0.81, 0.834, 0.858, 0.88, 0.904, 0.928, 0.956, 0.99, 1.048, 1.242, 1.304, 1.364, 1.444, 1.558, 1.668, 1.8, 2.024, 2.068, 2.096, 2.118, 2.136, 2.154, 2.172, 2.19, 2.21, 2.23, 2.252, 2.282, 2.372, 2.442, 2.508, 2.584, 2.662, 2.718, 2.774, 2.86, 2.924, 3.038, 3.098, 3.126, 3.146, 3.166, 3.184, 3.202, 3.222, 3.242, 3.266, 3.292, 3.318, 3.348, 3.386, 3.444, 3.55, 3.614, 3.668, 3.716, 3.764, 3.86, 4.046, 4.088, 4.112, 4.132, 4.15, 4.168, 4.184, 4.202, 4.218, 4.236, 4.256, 4.276, 4.3, 4.324, 4.354, 4.392, 4.45, 4.654, 4.804, 5.0],
+    tall: [0.0, 0.374, 0.522, 0.598, 0.656, 0.702, 0.742, 0.778, 0.812, 0.844, 0.876, 0.908, 0.944, 0.99, 1.136, 1.28, 1.354, 1.47, 1.64, 1.846, 2.052, 2.096, 2.128, 2.156, 2.188, 2.222, 2.262, 2.368, 2.452, 2.53, 2.646, 2.716, 2.804, 2.892, 2.974, 3.102, 3.14, 3.17, 3.198, 3.228, 3.26, 3.302, 3.338, 3.388, 3.464, 3.592, 3.666, 3.74, 3.892, 4.094, 4.144, 4.182, 4.218, 4.252, 4.29, 4.332, 4.386, 4.482, 4.756, 5.0],
   };
-  $("#l-biz").value ||= clinic.name;
-  render();
-  return true;
-}
-$("#c-types").innerHTML = Object.entries(TYPES).map(([k, t], i) => `<label><input type="radio" name="type" value="${k}"${i ? "" : " checked"} />${t.label}</label>`).join("");
-$("#c-types").addEventListener("change", (e) => showServices(e.target.value));
-$("#c-from").innerHTML = hourOptions(8, 17, 14);
-$("#c-to").innerHTML = hourOptions(18, 23, 21);
-showServices("beauty");
-$("#clinicForm").addEventListener("submit", (e) => {
-  e.preventDefault();
-  if (startClinic() && matchMedia("(max-width: 800px)").matches) $("#demo").scrollIntoView({ block: "center" });
-});
-render();
-
-// رابط شخصي لكل عيادة: ‎/?clinic=اسم العيادة&type=beauty|dental|medical
-{
-  const q = new URLSearchParams(location.search);
-  const name = (q.get("clinic") || "").trim().slice(0, 40);
-  if (name.length > 1) {
-    const type = TYPES[q.get("type")] ? q.get("type") : "beauty";
-    $("#c-name").value = name;
-    $(`#c-types [value="${type}"]`).checked = true;
-    showServices(type);
-    startClinic();
-  }
-}
-
-// الـ 3D يتحمل بعد ما تظهر الصفحة، وبس إذا الجهاز مناسب والحركة شغالة
-{
   const root = document.documentElement;
-  const go = () => {
-    if (root.dataset.d3 || root.dataset.motion !== "on" || navigator.connection?.saveData || !window.WebGL2RenderingContext) return;
-    root.dataset.d3 = "loading";
-    if (window.shtamurScene) return window.shtamurScene();
-    const s = document.createElement("script");
-    s.src = "scene.js";
-    s.onerror = () => (root.dataset.d3 = "off");
-    document.body.append(s);
+  const canvas = document.querySelector("#stage");
+  const ctx = canvas.getContext("2d", { alpha: false });
+  const hero = document.querySelector(".hero");
+  const story = document.querySelector("#story");
+  const NEAR = 7; // عدد الصور المفكوكة حول الموضع الحالي، حتى الذاكرة تبقى خفيفة
+  let set, times, blobs, bitmaps, pos = -1, raf = 0, last = 0, settled = 0, run = 0;
+
+  // الموضع المطلوب كرقم صورة عشري
+  const target = () => {
+    const y = scrollY, h = hero.offsetHeight, s = story.offsetHeight - innerHeight;
+    const t = Math.min(5, Math.max(0, y < h ? y / h : 1 + (4 * (y - h)) / s));
+    let i = 0;
+    while (i < times.length - 2 && times[i + 1] < t) i++;
+    return i + (t - times[i]) / (times[i + 1] - times[i]);
   };
-  const later = () => (window.requestIdleCallback ? requestIdleCallback(go, { timeout: 1200 }) : setTimeout(go, 300));
-  document.readyState === "complete" ? later() : addEventListener("load", later);
-  new MutationObserver(go).observe(root, { attributes: true, attributeFilter: ["data-motion"] });
+
+  // من الخشن للناعم: القصة تشتغل بعد أول كم صورة، والباقي يكمل بالخلفية
+  async function load(id) {
+    const n = times.length, order = [];
+    for (const k of [16, 8, 4, 2, 1]) for (let i = 0; i < n; i += k) if (!order.includes(i)) order.push(i);
+    const name = set, mine = blobs;
+    const worker = async () => {
+      while (order.length && id === run) {
+        const i = order.shift();
+        try {
+          const res = await fetch(`film/${name}-${String(i).padStart(3, "0")}.webp`);
+          if (!res.ok) continue;
+          mine[i] = await res.blob();
+          wake();
+        } catch {}
+      }
+    };
+    await Promise.all(Array.from({ length: 6 }, worker));
+  }
+
+  function keepNear(i) {
+    for (const k of bitmaps.keys()) if (Math.abs(k - i) > NEAR + 3) { bitmaps.get(k)?.close?.(); bitmaps.delete(k); }
+    const map = bitmaps;
+    for (let d = 0; d <= NEAR; d++) for (const k of d ? [i + d, i - d] : [i]) {
+      if (!blobs[k] || map.has(k)) continue;
+      map.set(k, null);
+      createImageBitmap(blobs[k]).then((b) => { if (map === bitmaps && map.has(k)) { map.set(k, b); wake(); } else b.close(); }, () => map.delete(k));
+    }
+  }
+
+  function paint(b, alpha) {
+    const { width: w, height: h } = canvas;
+    const s = Math.max(w / b.width, h / b.height);
+    const i = Math.min(times.length - 2, Math.floor(pos));
+    const end = Math.min(1, Math.max(0, (times[i] + (pos - i) * (times[i + 1] - times[i]) - 4) / 0.45)); // اللقطة الأخيرة تتثبت من فوق حتى يبين اللوجو كامل
+    ctx.globalAlpha = alpha;
+    // إذا الشاشة أضيق من الصورة نقص من جهة الكتابة، مو من جهة المشهد
+    ctx.drawImage(b, (w - b.width * s) * (set === "wide" ? 0.25 : 0.5), (h - b.height * s) * (set === "wide" ? 0.55 - 0.3 * end : 0.8), b.width * s, b.height * s);
+  }
+
+  function draw() {
+    const i = Math.floor(pos);
+    let a = i, b = i + 1;
+    while (a > 0 && !bitmaps.get(a)) a--;
+    while (b < times.length - 1 && !bitmaps.get(b)) b++;
+    const A = bitmaps.get(a), B = bitmaps.get(b);
+    if (!A && !B) return;
+    if (A) paint(A, 1);
+    const mix = (pos - a) / (b - a);
+    if (B && (!A || mix > 0.001)) paint(B, A ? mix : 1);
+    root.dataset.d3 = "on";
+  }
+
+  function frame(now) {
+    raf = 0;
+    const dt = Math.min(0.05, (now - last) / 1000 || 0.016);
+    last = now;
+    let to = target();
+    if (pos < 0) pos = to;
+    // من يوقف التمرير نستقر على صورة كاملة وحدة حتى تبقى حادة
+    settled = Math.abs(to - pos) < 0.6 ? settled + dt : 0;
+    if (settled > 0.12) to = Math.round(to);
+    pos += (to - pos) * (1 - Math.exp(-dt * 9));
+    const still = Math.abs(to - pos) < 0.004;
+    if (still) pos = to;
+    keepNear(Math.round(pos));
+    draw();
+    if (!still || settled <= 0.12) wake();
+  }
+  const wake = () => { if (!raf && set && root.dataset.motion === "on") raf = requestAnimationFrame(frame); };
+
+  function start() {
+    if (root.dataset.motion !== "on" || !window.createImageBitmap) return;
+    const want = innerWidth / innerHeight < 0.9 ? "tall" : "wide";
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    const w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    ctx.imageSmoothingQuality = "high";
+    if (want !== set) {
+      bitmaps?.forEach((b) => b?.close());
+      set = want; times = SETS[set]; blobs = []; bitmaps = new Map(); pos = -1;
+      load(++run);
+    }
+    wake();
+  }
+  addEventListener("scroll", () => { settled = 0; wake(); }, { passive: true });
+  addEventListener("resize", start);
+  new MutationObserver(start).observe(root, { attributes: true, attributeFilter: ["data-motion"] });
+  start();
 }
 
+// نموذج حجز الاستشارة أو المكالمة
+const $ = (s) => document.querySelector(s);
 $("#leadForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const f = e.target;

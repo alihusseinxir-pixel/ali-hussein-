@@ -19,7 +19,6 @@ import { handleComment } from "./comments.js";
 import { applyPostUpdate } from "./publish.js";
 import { TEMPLATES } from "./templates.js";
 import { moveStock, shortage } from "./products.js";
-import { guestTenant } from "./guest.js";
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
@@ -271,27 +270,15 @@ function demoLimit(req, res, next) {
   next();
 }
 
-// تجربة «باسم عيادتك» إلها حد يومي خاص بيها، حتى ما تاكل حصة باقي التجارب
-const CLINIC_PER_DAY = Number(process.env.DEMO_CLINIC_PER_DAY || 200);
-let clinicDay = "", clinicCount = 0;
-function clinicLimit(req, res, next) {
-  if (!req.body?.clinic) return next();
-  const today = new Date().toISOString().slice(0, 10);
-  if (today !== clinicDay) (clinicDay = today), (clinicCount = 0);
-  if (clinicCount >= CLINIC_PER_DAY) return res.status(429).json({ error: "اكتملت تجارب اليوم. اترك رقمك ونتواصل معك." });
-  clinicCount++;
-  next();
-}
-
-app.post("/demo/chat", demoLimit, clinicLimit, async (req, res) => {
-  const { sessionId, text, mode, slug, clinic } = req.body || {};
+app.post("/demo/chat", demoLimit, async (req, res) => {
+  const { sessionId, text, mode, slug } = req.body || {};
   const clean = String(text || "").trim().slice(0, 500);
   const sid = String(sessionId || "").replace(/[^a-z0-9]/gi, "").slice(0, 24);
-  const tenant = clinic ? guestTenant(clinic, sid) : slug ? prospectTenant(String(slug)) : mode === "sales" ? salesTenant() : demoTenant();
+  const tenant = slug ? prospectTenant(String(slug)) : mode === "sales" ? salesTenant() : demoTenant();
   if (!clean || !sid || !tenant) return res.status(400).json({ error: "رسالة فارغة" });
   try {
     const result = await handleIncoming({ channel: "demo", tenantId: tenant.id, customerId: `demo-${sid}`, customerName: "", text: clean });
-    if (!result?.reply && (slug || clinic)) {
+    if (!result?.reply && slug) {
       const c = db.listConversations(tenant.id).find((x) => x.customerId === `demo-${sid}`);
       if (c?.mode === "human") return res.json({ reply: "", buttons: [], events: [{ type: "handoff_active" }] });
     }
@@ -327,14 +314,16 @@ app.post("/demo/lead", demoLimit, async (req, res) => {
   if (b.website) return res.json({ ok: true }); // فخ للبوتات
   const field = (k, n = 120) => String(b[k] || "").trim().slice(0, n);
   const lead = { name: field("name"), business: field("business"), type: field("type", 40), city: field("city", 60), phone: field("phone", 30), notes: field("notes", 500) };
-  if (!lead.name || !/^[+\d\s-]{7,20}$/.test(lead.phone)) return res.status(400).json({ error: "اكتب اسمك ورقم موبايل صحيح" });
+  const want = ["استشارة", "مكالمة"].includes(b.want) ? `طلب ${b.want}` : "طلب تجربة مجانية";
+  lead.name ||= lead.business; // نموذج الموقع يطلب اسم العيادة بس
+  if (!lead.name || !/^[+\d\s-]{7,20}$/.test(lead.phone)) return res.status(400).json({ error: "اكتب الاسم ورقم موبايل صحيح" });
   const sales = salesTenant();
   if (!sales) return res.status(500).json({ error: "غير متاح" });
   const order = db.addOrder({
     tenantId: sales.id,
     channel: "website",
     kind: "appointment",
-    summary: `طلب تجربة مجانية: ${[lead.business || "عيادة", lead.type, lead.city].filter(Boolean).join(" · ")}`,
+    summary: `${want}: ${[lead.business || "عيادة", lead.type, lead.city].filter(Boolean).join(" · ")}`,
     customer_name: lead.name,
     phone: lead.phone,
     address: lead.city,
@@ -352,7 +341,6 @@ app.use("/admin", adminAuth, express.static(path.resolve("public/admin")));
 app.use("/", express.static(path.resolve("public/site")));
 
 await db.init();
-db.purgeGuests();
 seedIfEmpty();
 for (const sig of ["SIGINT", "SIGTERM"])
   process.on(sig, async () => {

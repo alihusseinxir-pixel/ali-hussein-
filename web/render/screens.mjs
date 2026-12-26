@@ -1,0 +1,10 @@
+import {chromium} from '/tmp/f/node_modules/playwright-core/index.mjs';import fs from 'fs';
+const F='/tmp/f/node_modules/@fontsource/alexandria/files/',B='/home/user/ali-hussein-/public/site/brand/';
+const css=[400,600,700].flatMap(w=>['arabic','latin'].map(s=>`@font-face{font-family:Alexandria;font-weight:${w};src:url(data:font/woff2;base64,${fs.readFileSync(`${F}alexandria-${s}-${w}-normal.woff2`).toString('base64')});unicode-range:${s=='arabic'?'U+0600-06FF':'U+0-FF,U+2212,U+2026'}}`)).join('');
+const uri=f=>'data:image/svg+xml;base64,'+fs.readFileSync(B+f).toString('base64');
+const html=fs.readFileSync(new URL('ui.html',import.meta.url),'utf8').replace('/*FONTS*/',css).replace('ICONW',uri('profile.svg')).replace('LOGOW',uri('logo-white.svg'));
+const b=await chromium.launch({executablePath:'/opt/pw-browsers/chromium-1243/chrome-linux64/chrome',args:['--no-sandbox']});
+const ts=JSON.parse(process.argv[2]);
+await Promise.all([['p',600,1300,1.5],['l',1600,1000,1.4]].map(async([k,w,h,s])=>{const p=await b.newPage({viewport:{width:w,height:h},deviceScaleFactor:s});await p.setContent(html);await p.evaluate(()=>document.fonts.ready);let last='',lastf='';
+for(const [i,t] of ts.entries()){await p.evaluate(([k,t])=>setT(k,t),[k,t]);const buf=await p.screenshot({type:'png'});fs.writeFileSync(`/home/user/render/ui/${k}${String(i).padStart(3,'0')}.png`,buf)}}));
+await b.close();

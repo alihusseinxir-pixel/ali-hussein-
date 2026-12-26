@@ -19,7 +19,7 @@
     {
       let m = new URLSearchParams(location.search).get("motion");
       try { m ||= localStorage.getItem("motion"); } catch {}
-      m ||= matchMedia("(prefers-reduced-motion: reduce)").matches ? "off" : "on";
+      m ||= matchMedia("(prefers-reduced-motion: reduce)").matches || navigator.connection?.saveData ? "off" : "on";
       document.documentElement.dataset.motion = m === "off" ? "off" : "on";
     }
   </script>
@@ -34,14 +34,12 @@
   <div class="film" id="film">
   <canvas id="stage" aria-hidden="true"></canvas>
   <section class="hero">
+    <picture class="poster"><source media="(max-aspect-ratio: 9/10)" srcset="film/tall-000.webp" /><img src="film/wide-000.webp" alt="" width="1600" height="1000" fetchpriority="high" /></picture>
     <div class="wrap two">
       <div>
         <h1><span class="line"><span>مراجعك يسأل،</span></span> <span class="line"><span>وشتأمر يجيب.</span></span></h1>
         <p class="lead">استقبال ذكي للعيادات ومراكز التجميل، على مدار الساعة.</p>
-        <a href="#trial" class="btn gold">ابدأ أسبوعك المجاني</a>
-      </div>
-      <div class="scene" aria-hidden="true">
-        <svg viewBox="0 0 480 480"><path class="mark" d="M134 20H346A114 114 0 0 1 460 134V443A17 17 0 0 1 432 456L382 416H134A114 114 0 0 1 20 302V134A114 114 0 0 1 134 20Z" fill="#fff"/><path class="sheen" pathLength="1" d="M360 218V276A60 60 0 0 1 240 276V246M240 276A60 60 0 0 1 120 276V230" fill="none" stroke="#1b3a9e" stroke-width="54" stroke-linecap="round" stroke-linejoin="round"/><g fill="#f6b42c"><g class="drop"><circle class="dot" cx="281" cy="148" r="31"/></g><g class="drop"><circle class="dot" cx="240" cy="91" r="31"/></g><g class="drop"><circle class="dot" cx="199" cy="148" r="31"/></g></g></svg>
+        <a href="#trial" class="btn gold">احجز استشارة</a>
       </div>
     </div>
   </section>
@@ -55,16 +53,7 @@
           <li><h2>موعد مؤكد</h2><p>ضمن الأوقات المتاحة في جدولك.</p></li>
           <li><h2>فريقك على علم</h2><p>إشعار بكل موعد جديد.</p></li>
         </ol>
-        <div class="phone still" role="img" aria-label="مثال: مراجعة تسأل عن استشارة بشرة، وشتأمر يجيبها ويثبت موعدها 5:30 عصراً">
-          <div class="phone-top"><b>عيادتك</b></div>
-          <div class="chat">
-            <div class="bubble in" data-n="1">مرحبا، أريد استشارة بشرة.</div>
-            <div class="bubble out" data-n="2"><span>أهلاً وسهلاً. متاح غداً 4:00 أو 5:30 عصراً. أي وقت يناسبج؟</span></div>
-            <div class="bubble in" data-n="3">5:30 مناسب.</div>
-            <div class="bubble out" data-n="3"><span>تم تثبيت موعدج. ننتظرج.</span></div>
-          </div>
-          <div class="booked" data-n="4"><b>5:30</b><span>موعد جديد<br />استشارة بشرة</span></div>
-        </div>
+        <picture class="shot"><source media="(max-aspect-ratio: 9/10)" srcset="film/tall-048.webp" /><img src="film/wide-067.webp" alt="لابتوب على ميز الاستقبال يعرض جدول العيادة: موعد مؤكد، استشارة بشرة 5:30 عصراً" width="1600" height="1000" loading="lazy" /></picture>
       </div>
     </div>
   </section>
@@ -84,33 +73,6 @@
     <div><h3>المواعيد</h3><p>حجز منظم بلا تداخل</p></div>
     <div><h3>المحتوى</h3><p>فيديو واحد لثلاث منصات</p></div>
     <div><h3>التقارير</h3><p>ملخص يومي لاستفسارات مراجعيك</p></div>
-  </section>
-
-  <section class="try" id="try">
-    <div class="wrap two">
-      <div>
-        <h2>جرّبه باسم عيادتك.</h2>
-        <form id="clinicForm" class="setup">
-          <label>اسم العيادة أو المركز<input id="c-name" name="name" required minlength="2" maxlength="40" autocomplete="organization" /></label>
-          <fieldset class="picks"><legend>التخصص</legend><div id="c-types"></div></fieldset>
-          <fieldset class="picks"><legend>الخدمات</legend><div id="c-services"></div></fieldset>
-          <div class="hours">
-            <label>الدوام من<select id="c-from" name="from"></select></label>
-            <label>إلى<select id="c-to" name="to"></select></label>
-          </div>
-          <button class="btn" type="submit">ابدأ المحادثة</button>
-        </form>
-      </div>
-      <div class="phone" id="demo" data-mode="clinic">
-        <div class="phone-top"><b id="demoTitle"></b><small id="demoNote">عيادة افتراضية</small></div>
-        <div id="chat" class="chat" aria-live="polite"></div>
-        <div id="suggest" class="suggest"></div>
-        <form id="chatForm" class="composer">
-          <input id="chatInput" maxlength="500" autocomplete="off" aria-label="رسالتك" placeholder="اكتب كأنك مراجع" />
-          <button class="btn" type="submit">إرسال</button>
-        </form>
-      </div>
-    </div>
   </section>
 
   <section id="faq" class="wrap faq">
@@ -133,13 +95,22 @@
 
   <section id="trial" class="trial">
     <div class="wrap two">
-      <div><h2>أسبوع مجاني لعيادتك.</h2></div>
+      <div><h2>احجز استشارة.</h2><p>أسبوعك الأول مجاني.</p></div>
       <form id="leadForm" class="lead-form">
-        <label>الاسم<input id="l-name" name="name" required maxlength="120" autocomplete="name" /></label>
-        <label>اسم العيادة أو المركز<input id="l-biz" name="business" required maxlength="120" autocomplete="organization" /></label>
-        <label>رقم الواتساب<input id="l-phone" name="phone" required inputmode="tel" maxlength="20" dir="ltr" autocomplete="tel" /></label>
+        <label>اسم العيادة أو المركز<input name="business" required maxlength="120" autocomplete="organization" /></label>
+        <fieldset class="picks"><legend>التخصص</legend><div>
+          <label><input type="radio" name="type" value="تجميل" required />تجميل</label>
+          <label><input type="radio" name="type" value="جلدية" />جلدية</label>
+          <label><input type="radio" name="type" value="أسنان" />أسنان</label>
+          <label><input type="radio" name="type" value="تخصص آخر" />تخصص آخر</label>
+        </div></fieldset>
+        <fieldset class="picks"><legend>نوع الحجز</legend><div>
+          <label><input type="radio" name="want" value="استشارة" checked />استشارة</label>
+          <label><input type="radio" name="want" value="مكالمة" />مكالمة</label>
+        </div></fieldset>
+        <label>رقم الواتساب<input name="phone" required inputmode="tel" maxlength="20" dir="ltr" autocomplete="tel" /></label>
         <input name="website" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true" />
-        <button class="btn gold" type="submit">احجز أسبوعك</button>
+        <button class="btn gold" type="submit">أرسل الطلب</button>
         <p id="leadMsg" class="lead-msg" role="status"></p>
       </form>
     </div>
