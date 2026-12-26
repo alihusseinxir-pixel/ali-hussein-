@@ -64,15 +64,26 @@ export const fmt = (n) => Number(n).toLocaleString("en-US");
  * items: [{name, qty}], deliveryFee: رقم
  * يرجع { lines, unmatched, subtotal, deliveryFee, total, text }
  */
-export function quote(menuText, items, deliveryFee = 0) {
-  const menu = parseMenu(menuText);
+export function quote(menuText, items, deliveryFee = 0, products = []) {
+  const stocked = products.map((p) => ({ name: p.name, price: p.price, note: "", key: normalize(p.name), base: normalize(p.name.replace(/\(.*?\)/g, "")), productId: p.id, stock: p.stock ?? null }));
+  const menu = [...stocked, ...parseMenu(menuText)];
   const lines = [];
+  const short = [];
+  const used = {};
   const unmatched = [];
   for (const { name, qty } of items || []) {
     const q = Math.max(1, Math.round(Number(qty) || 1));
     const it = matchItem(menu, name);
     if (!it) unmatched.push(name);
-    else lines.push({ name: it.name, qty: q, unit: it.price, total: it.price * q, note: it.note });
+    else {
+      const left = it.stock == null ? Infinity : it.stock - (used[it.productId] || 0);
+      if (left < q) {
+        short.push(left > 0 ? `${it.name} (باقي ${left} بس)` : `${it.name} (خلصان)`);
+        continue;
+      }
+      if (it.productId) used[it.productId] = (used[it.productId] || 0) + q;
+      lines.push({ name: it.name, qty: q, unit: it.price, total: it.price * q, note: it.note, ...(it.productId ? { productId: it.productId } : {}) });
+    }
   }
   const subtotal = lines.reduce((s, l) => s + l.total, 0);
   const fee = Math.max(0, Number(deliveryFee) || 0);
@@ -81,9 +92,10 @@ export function quote(menuText, items, deliveryFee = 0) {
     ...lines.map((l) => `${l.qty} × ${l.name} = ${fmt(l.total)}`),
     fee ? `التوصيل = ${fmt(fee)}` : null,
     `المجموع = ${fmt(total)} دينار`,
+    short.length ? `⚠️ الكمية ما تكفي وما انحسبت: ${short.join("، ")}. گول للزبون بصراحة واقترح بديل متوفر.` : null,
     unmatched.length ? `⚠️ مو موجودة بالمنيو: ${unmatched.join("، ")}` : null,
   ]
     .filter(Boolean)
     .join("\n");
-  return { lines, unmatched, subtotal, deliveryFee: fee, total, text };
+  return { lines, unmatched, short, subtotal, deliveryFee: fee, total, text };
 }

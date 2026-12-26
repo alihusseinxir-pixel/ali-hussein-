@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>تجربة الرد الآلي</title>
-<meta name="description" content="جرب كأنك زبون: موظف يرد على رسائل المطعم 24 ساعة، يقترح، ويسجل الطلب." />
+<meta name="description" content="جرب كأنك زبون: موظف يرد على رسائل المحل 24 ساعة، يقترح، ويسجل الطلب." />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&display=swap" rel="stylesheet" />
@@ -53,13 +53,13 @@
 <body>
 <div class="page">
   <section class="intro">
-    <span class="badge">نسخة تجريبية خاصة</span>
-    <h1>زبائن <b id="bName">المطعم</b> يراسلون… ومحد يفوته رد</h1>
-    <p>هاي نسخة من نظام «رد» مجهزة على منيو وأسعار <span id="bName2">المطعم</span> الحقيقية. اكتب كأنك زبون بالواتساب أو الانستغرام، وشوف شلون يجاوب ويقترح ويسجل الطلب.</p>
+    <span class="badge" id="bBadge">نسخة تجريبية خاصة</span>
+    <h1>زبائن <b id="bName">المحل</b> يراسلون… ومحد يفوته رد</h1>
+    <p id="bIntro">هاي نسخة من نظام «رد» مجهزة على منيو وأسعار <span id="bName2">المحل</span> الحقيقية. اكتب كأنك زبون بالواتساب أو الانستغرام، وشوف شلون يجاوب ويقترح ويسجل الطلب.</p>
     <ul class="points">
       <li><b>يرد خلال ثواني، 24 ساعة</b>، حتى لو 50 زبون بنفس الوقت.</li>
-      <li><b>يبيع مو بس يجاوب:</b> يحول البركر لوجبة، يقترح الصوص، ويطلع البوكس للمجموعات.</li>
-      <li><b>الطلب يوصل للوحة التحكم مباشرة</b> ويه إشعار «طلب جديد» لأجهزة المطعم، بالاسم والرقم واللوكيشن والمجموع ويه التوصيل.</li>
+      <li id="pSell"><b>يبيع مو بس يجاوب:</b> يحول البركر لوجبة، يقترح الصوص، ويطلع البوكس للمجموعات.</li>
+      <li id="pOrder"><b>الطلب يوصل للوحة التحكم مباشرة</b> ويه إشعار «طلب جديد» لأجهزة المطعم، بالاسم والرقم واللوكيشن والمجموع ويه التوصيل.</li>
       <li><b>الزبون الزعلان يروح للموظف</b> مباشرة، والنظام ما يعد بشي من عنده.</li>
     </ul>
     <p class="meta" id="bMeta"></p>
@@ -70,7 +70,7 @@
       <div class="bar">
         <div class="avatar" id="bAvatar">10</div>
         <div>
-          <div class="name" id="bTitle">المطعم</div>
+          <div class="name" id="bTitle">المحل</div>
           <div class="status">متصل الآن · يرد فوراً</div>
         </div>
         <button type="button" id="reset" title="ابدأ محادثة جديدة">محادثة جديدة</button>
@@ -134,11 +134,11 @@
           if (e.type === "order") {
             const box = add("event order", e.panel
               ? `✅ الطلب #${e.ref} وصل للوحة تحكم المطعم${e.total ? ` · ${fmt(e.total)} د.ع` : ""}\n🔔 وصل إشعار «طلب جديد» لأجهزة المطعم`
-              : `✅ انسجل طلب جديد #${e.ref}${e.total ? ` · ${fmt(e.total)} د.ع` : ""}\nوصل إشعار للمطعم ويظهر بلوحة الطلبات`);
+              : `✅ انسجل طلب جديد #${e.ref}${e.total ? ` · ${fmt(e.total)} د.ع` : ""}\nوصل إشعار لصاحب المحل ويظهر بلوحة الطلبات`);
             if (e.track) { const a = document.createElement("a"); a.href = e.track; a.target = "_blank"; a.rel = "noopener"; a.textContent = "\nفتح صفحة متابعة الطلب ↗"; a.style.display = "block"; box.appendChild(a); }
           }
-          if (e.type === "handoff") add("event", "👤 النظام حول المحادثة لموظف المطعم ووصله تنبيه. من هنا الموظف يكمل ويه الزبون.");
-          if (e.type === "handoff_active") add("event", "👤 المحادثة هسه عند موظف المطعم. اضغط «محادثة جديدة» حتى تجرب من جديد.");
+          if (e.type === "handoff") add("event", "👤 النظام حول المحادثة لموظف المحل ووصله تنبيه. من هنا الموظف يكمل ويه الزبون.");
+          if (e.type === "handoff_active") add("event", "👤 المحادثة هسه عند موظف المحل. اضغط «محادثة جديدة» حتى تجرب من جديد.");
         }
       }
     } catch { typing.remove(); add("event", "الاتصال انقطع، جرب مرة ثانية"); }
@@ -151,7 +151,7 @@
     log.innerHTML = ""; greet();
   };
   let brand = {};
-  function greet() { add("msg bot", `هلا بيك بـ ${brand.title || "المطعم"} 🌹 شنو تحب تطلب اليوم؟`); }
+  function greet() { add("msg bot", `هلا بيك بـ ${brand.title || "المحل"} 🌹 شلون أگدر أساعدك؟`); }
 
   fetch("/demo/info/" + encodeURIComponent(slug)).then((r) => r.json()).then((b) => {
     brand = b;
@@ -161,6 +161,12 @@
     ["bName", "bName2", "bTitle"].forEach((id) => ($(id).textContent = b.title));
     $("bAvatar").textContent = b.title.replace(/\s+/g, "").slice(0, 3);
     $("bMeta").textContent = [b.location, b.hours].filter(Boolean).join(" · ");
+    if (b.sample) { // محل وهمي للعرض، مو نسخة محل حقيقي
+      $("bBadge").textContent = "محل وهمي للعرض";
+      $("bIntro").textContent = b.intro;
+      $("pSell").innerHTML = "<b>يبيع مو بس يجاوب:</b> يسأل عن احتياج الزبون، يرشح المناسب، ويقترح شي واحد يكمله.";
+      $("pOrder").innerHTML = "<b>الطلب أو الموعد ينسجل باللوحة مباشرة</b> بالاسم والرقم والتفاصيل والمجموع.";
+    }
     if (b.demoLocation) {
       const L = b.demoLocation, x = document.createElement("button");
       x.type = "button"; x.textContent = "📍 دز موقع تجريبي";

@@ -12,6 +12,13 @@ import { notifyText } from "./notify.js";
 import { runFollowups, startFollowupLoop } from "./followup.js";
 import { generateReport, runDailyReports } from "./report.js";
 import { correctBotReply } from "./engine.js";
+import { adminAuth, clientIp } from "./auth.js";
+import { platformApi, syncAccounts } from "./platform-api.js";
+import { validSocialSignature, parseSocialEvent, socialEnabled } from "./channels/social.js";
+import { handleComment } from "./comments.js";
+import { applyPostUpdate } from "./publish.js";
+import { TEMPLATES } from "./templates.js";
+import { moveStock, shortage } from "./products.js";
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
@@ -53,6 +60,30 @@ app.post("/webhook", (req, res) => {
   for (const it of items) handleIncoming(it).catch((e) => console.error("[webhook]", e));
 });
 
+// فيسبوك وانستغرام وتيك توك عن طريق الوسيط: رسائل + تعليقات + حالة النشر
+app.post("/webhook/social", (req, res) => {
+  if (!validSocialSignature(req)) return res.sendStatus(401);
+  res.sendStatus(200);
+  handleSocialEvent(req.body).catch((e) => console.error("[social]", e));
+});
+let lastSync = 0;
+async function handleSocialEvent(ev) {
+  const x = parseSocialEvent(ev);
+  if (x.kind === "post") return void applyPostUpdate(x.post);
+  const accountId = x.incoming?.accountId || x.comment?.accountId;
+  const unknown = accountId && !db.findTenantBySocialAccount(accountId);
+  if (x.kind === "account" || (unknown && Date.now() - lastSync > 60_000)) {
+    lastSync = Date.now(); // حساب جديد انربط هسه: نحدث الحسابات
+    for (const t of db.listTenants().filter((t) => t.social?.profileId)) await syncAccounts(t).catch((e) => console.error("[social] sync", e.message));
+  }
+  if (x.kind === "message") return handleIncoming(x.incoming);
+  if (x.kind === "comment") {
+    const tenant = db.findTenantBySocialAccount(accountId);
+    if (!tenant) return console.warn(`[social] تعليق على حساب غير مربوط: ${accountId}`);
+    return handleComment(tenant, x.comment);
+  }
+}
+
 // ================= المتابعة الدورية =================
 // السيرفر المجاني ينام، فمهمة مجدولة خارجية (Supabase cron) تنادي هذا الرابط كل 10 دقايق
 function cronAuth(req, res, next) {
@@ -69,30 +100,40 @@ app.post("/cron/report", cronAuth, async (_req, res) => {
 });
 
 // ================= لوحة التحكم =================
-function adminAuth(req, res, next) {
-  const pass = process.env.ADMIN_PASSWORD;
-  if (!pass) {
-    // بدون كلمة سر = تشغيل محلي فقط. على الإنترنت نقفل اللوحة حتى ما يدخلها أحد
-    if (process.env.NODE_ENV === "production") return res.status(503).send("ADMIN_PASSWORD مو محددة");
-    return next();
-  }
-  const [, b64 = ""] = (req.get("authorization") || "").split(" ");
-  const [, given = ""] = Buffer.from(b64, "base64").toString().split(":");
-  const a = Buffer.from(given), b = Buffer.from(pass);
-  if (a.length === b.length && crypto.timingSafeEqual(a, b)) return next();
-  res.set("WWW-Authenticate", 'Basic realm="raddbot"').sendStatus(401);
-}
-
 const api = express.Router();
 api.use(adminAuth);
 
+// صاحب المحل يشوف محله بس: كل طلب لازم يخص محله، وأي مسار غير معروف مرفوض
+const OWNER_FIELDS = ["name", "knowledge", "botEnabled", "followupEnabled", "commentMode"];
+api.use((req, res, next) => {
+  if (!req.scope) return next();
+  const deny = () => res.status(403).json({ error: "ما عندك صلاحية" });
+  const [root, id, sub] = req.path.split("/").filter(Boolean);
+  if (["tenants", "conversations", "orders", "comments", "posts"].includes(root) && id) {
+    const owner = root === "tenants" ? id : { conversations: db.getConversation, orders: db.getOrder, comments: db.getComment, posts: db.getPost }[root](id)?.tenantId;
+    if (owner !== req.scope) return deny();
+    if (root === "tenants" && !sub) {
+      if (req.method !== "PUT") return deny();
+      req.body = Object.fromEntries(Object.entries(req.body || {}).filter(([k]) => OWNER_FIELDS.includes(k)));
+    }
+    return next();
+  }
+  if (!["me", "status", "templates", "tenants", "conversations", "orders", "comments", "posts", "analytics", "report", "simulate", "captions", "media"].includes(root)) return deny();
+  if (root === "tenants" && req.method !== "GET") return deny();
+  req.query.tenantId = req.scope;
+  if (req.method !== "GET" && root !== "media") req.body = { ...(req.body || {}), tenantId: req.scope };
+  next();
+});
+api.use(platformApi());
+
 // نخفي التوكنات الخاصة من اللوحة
-const publicTenant = (t) => ({ ...t, secrets: undefined, hasSecrets: Boolean(t.secrets && Object.values(t.secrets).some(Boolean)) });
+const publicTenant = (t) => ({ ...t, secrets: undefined, login: t.login ? { username: t.login.username } : null, hasSecrets: Boolean(t.secrets && Object.values(t.secrets).some(Boolean)) });
 
 api.get("/status", (_req, res) =>
   res.json({
     ai: aiEnabled(),
     model: process.env.CLAUDE_MODEL || "claude-opus-5-5",
+    social: socialEnabled(),
     whatsapp: Boolean(process.env.WHATSAPP_TOKEN),
     metaPages: Boolean(process.env.META_PAGE_TOKEN),
     telegram: Boolean(process.env.TELEGRAM_BOT_TOKEN),
@@ -100,17 +141,19 @@ api.get("/status", (_req, res) =>
   })
 );
 
-api.get("/tenants", (_req, res) => res.json(db.listTenants().map(publicTenant)));
+api.get("/tenants", (req, res) => res.json(db.listTenants().filter((t) => !req.scope || t.id === req.scope).map(publicTenant)));
 api.post("/tenants", (req, res) => {
   const { name, type, knowledge, channels, botEnabled, telegramChatId, secrets } = req.body || {};
   if (!name) return res.status(400).json({ error: "اسم المحل مطلوب" });
-  res.json(publicTenant(db.saveTenant({ name, type: type || "other", knowledge: knowledge || {}, channels: channels || {}, botEnabled: botEnabled !== false, telegramChatId: telegramChatId || "", secrets: secrets || {} })));
+  // القالب يعبي هيكل المعلومات وإعداد الحجز، وصاحب المحل يكمل التفاصيل
+  const tpl = structuredClone(TEMPLATES[type] || TEMPLATES.other);
+  res.json(publicTenant(db.saveTenant({ name, type: type || "other", knowledge: knowledge || tpl.knowledge, booking: tpl.booking || null, products: [], commentMode: "auto", channels: channels || {}, botEnabled: botEnabled !== false, telegramChatId: telegramChatId || "", secrets: secrets || {} })));
 });
 api.put("/tenants/:id", (req, res) => {
   const t = db.getTenant(req.params.id);
   if (!t) return res.sendStatus(404);
   const patch = {};
-  for (const k of ["name", "type", "knowledge", "channels", "botEnabled", "followupEnabled", "telegramChatId"])
+  for (const k of ["name", "type", "knowledge", "channels", "botEnabled", "followupEnabled", "commentMode", "telegramChatId"])
     if (k in (req.body || {})) patch[k] = req.body[k];
   if (req.body?.secrets) {
     // الحقل الفارغ يعني "لا تغيّر"
@@ -172,8 +215,17 @@ api.get("/analytics", (req, res) => res.json(db.analytics(req.query.tenantId, Nu
 
 api.get("/orders", (req, res) => res.json(db.listOrders(req.query.tenantId)));
 api.put("/orders/:id", (req, res) => {
-  const o = db.updateOrder(req.params.id, { status: req.body?.status });
-  o ? res.json(o) : res.sendStatus(404);
+  const o = db.getOrder(req.params.id);
+  const status = req.body?.status;
+  if (!o) return res.sendStatus(404);
+  if (!["new", "confirmed", "done", "cancelled"].includes(status)) return res.status(400).json({ error: "حالة غير معروفة" });
+  // الإلغاء يرجع الكمية للمخزون، والرجوع عن الإلغاء ينقصها
+  if (o.items?.length && !db.TEST_CHANNELS.has(o.channel) && (o.status === "cancelled") !== (status === "cancelled")) {
+    const missing = status === "cancelled" ? "" : shortage(db.getTenant(o.tenantId)?.products, o.items);
+    if (missing) return res.status(400).json({ error: `الكمية ما تكفي: ${missing}` });
+    moveStock(o.tenantId, o.items, status === "cancelled" ? 1 : -1);
+  }
+  res.json(db.updateOrder(o.id, { status }));
 });
 
 // المحاكي: تجرب كأنك زبون بدون واتساب
@@ -204,7 +256,7 @@ const DEMO_PER_IP_HOUR = Number(process.env.DEMO_PER_IP_HOUR || 25);
 const DEMO_PER_DAY = Number(process.env.DEMO_PER_DAY || 400);
 let dayKey = "", dayCount = 0;
 function demoLimit(req, res, next) {
-  const ip = (req.get("x-forwarded-for") || req.ip || "").split(",").pop().trim(); // آخر قيمة يضيفها Render، ما يگدر الزائر يزورها
+  const ip = clientIp(req);
   const now = Date.now();
   const list = (hits.get(ip) || []).filter((t) => now - t < 3600_000);
   const today = new Date().toISOString().slice(0, 10);

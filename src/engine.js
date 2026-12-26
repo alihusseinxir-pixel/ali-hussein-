@@ -3,6 +3,7 @@ import * as db from "./db.js";
 import { generateReply } from "./brain.js";
 import * as whatsapp from "./channels/whatsapp.js";
 import * as meta from "./channels/meta.js";
+import { sendSocialMessage } from "./channels/social.js";
 import { notifyOwner } from "./notify.js";
 import { downloadWhatsAppImage, downloadUrlImage } from "./media.js";
 
@@ -21,6 +22,10 @@ function tokenFor(tenant, channel) {
 /** يرسل رسالة للزبون على قناته. القناة "simulator" ما ترسل لأي مكان (للتجربة من اللوحة). */
 export async function deliver(tenant, conversation, text, buttons = []) {
   if (db.TEST_CHANNELS.has(conversation.channel)) return;
+  if (conversation.via === "social") {
+    if (!conversation.socialConversationId) throw new Error("الزبون بعده ما راسلنا بالخاص، فما نگدر ندزله");
+    return sendSocialMessage({ conversationId: conversation.socialConversationId, channel: conversation.channel, text, buttons });
+  }
   const send = senders[conversation.channel];
   const token = tokenFor(tenant, conversation.channel);
   if (!send || !token) throw new Error(`القناة ${conversation.channel} مو مربوطة (ناقص التوكن)`);
@@ -53,7 +58,9 @@ const DEBOUNCE_MS = Number(process.env.REPLY_DEBOUNCE_MS ?? 1500);
 export async function handleIncoming(incoming) {
   const tenant = incoming.tenantId
     ? db.getTenant(incoming.tenantId)
-    : db.findTenantByChannel(incoming.channel, incoming.accountId);
+    : incoming.via === "social"
+      ? db.findTenantBySocialAccount(incoming.accountId)
+      : db.findTenantByChannel(incoming.channel, incoming.accountId);
   if (!tenant) {
     console.warn(`[engine] رسالة على حساب غير مربوط بأي محل: ${incoming.channel}/${incoming.accountId}`);
     return null;
@@ -64,6 +71,8 @@ export async function handleIncoming(incoming) {
     customerId: incoming.customerId,
     customerName: incoming.customerName,
   });
+  if (incoming.via === "social") db.updateConversation(conversation.id, { via: "social", socialConversationId: incoming.socialConversationId });
+  else if (conversation.via) db.updateConversation(conversation.id, { via: null });
   const saved = db.addMessage({
     conversationId: conversation.id,
     role: "customer",

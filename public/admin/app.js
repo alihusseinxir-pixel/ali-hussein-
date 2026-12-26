@@ -18,7 +18,7 @@ const KNOWLEDGE_FIELDS = [
   ["extra", "ملاحظات إضافية للنظام", "مثلاً: لا تعطي خصومات، الدكتور ما يداوم الثلاثاء..."],
   ["examples", "أمثلة على ردودكم (حتى يقلد أسلوبكم)", "زبون: ...\nاحنا: ..."],
 ];
-const CHANNEL_NAMES = { whatsapp: "واتساب", messenger: "ماسنجر", instagram: "انستغرام", simulator: "تجربة" };
+const CHANNEL_NAMES = { whatsapp: "واتساب", messenger: "ماسنجر", instagram: "انستغرام", tiktok: "تيك توك", website: "الموقع", demo: "عرض", simulator: "تجربة" };
 const ORDER_KINDS = { order: "طلب", appointment: "موعد", reservation: "حجز", other: "طلب" };
 const STAGES = { browsing: "يستفسر", quoted: "شاف السعر", ordered: "طلب ✓", handoff: "عند موظف" };
 const ORDER_STATUS = { new: "جديد", confirmed: "مؤكد", done: "منتهي", cancelled: "ملغي" };
@@ -52,10 +52,12 @@ document.querySelectorAll("#tabs button").forEach((b) =>
 // ---------- الحالة ----------
 async function loadStatus() {
   const s = await api("/status");
+  window.socialOn = s.social;
   const pill = (ok, on, off) => `<span class="pill ${ok ? "" : "off"}">${ok ? on : off}</span>`;
   $("#statusBar").innerHTML =
     pill(s.ai, "🧠 الذكاء الاصطناعي شغال", "⚠️ وضع تجريبي (ماكو مفتاح Claude)") +
     pill(s.whatsapp, "واتساب مربوط", "واتساب مو مربوط") +
+    pill(s.social, "السوشيال مفعل", "السوشيال مو مفعل") +
     (s.telegram ? pill(true, "إشعارات تلغرام", "") : "");
 }
 
@@ -74,10 +76,9 @@ $("#tenantSelect").addEventListener("change", (e) => {
   refresh();
 });
 $("#newTenantBtn").addEventListener("click", async () => {
-  const name = prompt("اسم المحل الجديد:");
-  if (!name) return;
-  const t = await api("/tenants", { method: "POST", body: { name, type: "restaurant" } });
-  tenantId = t.id;
+  const created = await window.askNewTenant();
+  if (!created) return;
+  tenantId = created;
   localStorage.setItem("tenantId", tenantId);
   await loadTenants();
   fillProfile();
@@ -99,6 +100,7 @@ function fillProfile() {
   f.followupEnabled.checked = t.followupEnabled !== false;
   for (const [k] of KNOWLEDGE_FIELDS) f["k_" + k].value = t.knowledge?.[k] || "";
   renderLearned(t);
+  window.platformFill(t);
   const c = $("#connectForm");
   c.ch_whatsapp.value = t.channels?.whatsapp || "";
   c.ch_messenger.value = t.channels?.messenger || "";
@@ -303,6 +305,8 @@ async function loadStats() {
     ["زبائن راجعين", num(a.returningCustomers), "طلبوا أكثر من مرة"],
     ["تحويل لموظف", num(a.handoffs), ""],
     ["ردود النظام", num(a.botMessages), "رسائل ما احتاجت موظف"],
+    ["التعليقات", num(a.comments), `${num(a.commentsReplied)} انرد عليها`],
+    ["منشورات نزلت", num(a.postsPublished), ""],
   ];
   renderReport(tenant()?.reports?.[0]);
   $("#statsCards").innerHTML = cards
@@ -330,7 +334,11 @@ async function loadOrders() {
     : '<div class="empty">ماكو طلبات بعد.</div>';
   document.querySelectorAll("[data-order]").forEach((b) =>
     b.addEventListener("click", async () => {
-      await api("/orders/" + b.dataset.order, { method: "PUT", body: { status: b.dataset.status } });
+      try {
+        await api("/orders/" + b.dataset.order, { method: "PUT", body: { status: b.dataset.status } });
+      } catch (e) {
+        alert(e.message);
+      }
       loadOrders();
     })
   );
@@ -397,6 +405,7 @@ async function refresh() {
       await loadConversations(); // حتى يتحدث عداد غير المقروء
       if (active === "orders") await loadOrders();
       if (active === "stats") await loadStats();
+      await window.platformRefresh(active);
     }
   } catch (e) {
     console.error(e);
@@ -404,6 +413,7 @@ async function refresh() {
 }
 
 (async function init() {
+  await window.platformInit();
   await Promise.all([loadStatus(), loadTenants()]);
   fillProfile();
   refresh();

@@ -1,5 +1,6 @@
 // مثال جاهز: مطعم وهمي ببغداد حتى تجرب النظام فوراً. عدّل أو احذفه من اللوحة.
 import * as db from "./db.js";
+import { cleanProduct } from "./products.js";
 
 export const EXAMPLE_RESTAURANT = {
   name: "مطعم بيت الكبة",
@@ -125,6 +126,87 @@ export const PROSPECTS = [
       },
     },
   },
+  // ---------- محلات وهمية للعرض: كل نوع مشروع إله نسخة تشتغل ----------
+  {
+    slug: "cosmetics",
+    brand: {
+      title: "روز بيوتي",
+      tagline: "محل كوزمتيك تجريبي (وهمي)",
+      sample: true,
+      color: "#8e2f5c",
+      accent: "#ffd9e8",
+      intro: "اكتب كأنك زبونة تسأل عن منتج: النظام يسأل عن البشرة، يرشح، يگول شنو موجود وشنو خلصان، ويسجل الطلب.",
+      suggestions: ["بشرتي دهنية شنو تنصحوني؟", "موجود كريم أساس درجة 120؟", "أريد سيروم فيتامين سي وواقي شمس", "أريد جلسة تنظيف بشرة باچر", "المنتجات أصلية؟"],
+    },
+    tenant: {
+      name: "روز بيوتي (تجريبي)",
+      type: "cosmetics",
+      botEnabled: true,
+      followupEnabled: true,
+      channels: {},
+      telegramChatId: "",
+      booking: { enabled: true, slotMinutes: 60, capacity: 1, leadMinutes: 120, maxDays: 14, days: { 0: ["12:00", "20:00"], 1: ["12:00", "20:00"], 2: ["12:00", "20:00"], 3: ["12:00", "20:00"], 4: ["12:00", "20:00"], 6: ["12:00", "20:00"] } },
+      products: [
+        { name: "سيروم فيتامين سي", price: 18000, stock: 12, options: "30 مل", description: "يفتح البشرة الباهتة ويوحد اللون مع الاستمرار" },
+        { name: "سيروم نياسيناميد", price: 16000, stock: 9, options: "30 مل", description: "للبشرة الدهنية والمسام الواسعة" },
+        { name: "غسول رغوي للبشرة الدهنية", price: 12000, stock: 20, options: "150 مل", description: "ينظف بدون ما ينشف" },
+        { name: "غسول كريمي للبشرة الجافة", price: 12000, stock: 14, options: "150 مل", description: "لطيف ومرطب" },
+        { name: "مرطب جل خفيف", price: 14000, stock: 11, options: "50 مل", description: "للدهنية والمختلطة، ما يلمع" },
+        { name: "واقي شمس SPF50", price: 17000, stock: 15, options: "شفاف، ملون", description: "خفيف وما يترك أثر أبيض" },
+        { name: "كريم أساس مطفي درجة 110", price: 22000, stock: 6, options: "", description: "تغطية متوسطة، للبشرة الفاتحة" },
+        { name: "كريم أساس مطفي درجة 120", price: 22000, stock: 0, options: "", description: "تغطية متوسطة، للفاتحة المتوسطة" },
+        { name: "كريم أساس مطفي درجة 130", price: 22000, stock: 7, options: "", description: "تغطية متوسطة، للحنطية" },
+        { name: "برايمر", price: 13000, stock: 8, options: "", description: "يثبت المكياج ويخفي المسام" },
+        { name: "إسفنجة مكياج", price: 4000, stock: 30, options: "وردي، بنفسجي", description: "" },
+        { name: "روج سائل مطفي", price: 9000, stock: 25, options: "نود، وردي، أحمر، عنابي", description: "ثبات لحد 8 ساعات" },
+      ],
+      knowledge: {
+        description: "محل تجريبي وهمي للعرض: مكياج وعناية بالبشرة، وجلسات تنظيف بشرة بالمحل.",
+        hours: "الطلبات أونلاين 24 ساعة. جلسات المحل يومياً عدا الجمعة من 12 الظهر لـ 8 بالليل.",
+        location: "بغداد (عنوان تجريبي للعرض).",
+        delivery: "بغداد: 5,000 دينار، خلال يوم. باقي المحافظات: 8,000 دينار، خلال 2 لـ 3 أيام. التوصيل مجاني للطلبات فوق 60,000.",
+        menu: "الجلسات:\n- جلسة تنظيف بشرة: 35,000",
+        bestsellers: "سيروم فيتامين سي وواقي الشمس: أكثر ثنائي ينطلب سوية.",
+        upsell: "ويه أي سيروم: واقي شمس.\nويه كريم الأساس: برايمر أو إسفنجة.\nإذا السلة قريبة من 60,000: ذكر إن التوصيل يصير مجاني.",
+        faq: "س: المنتجات أصلية؟\nج: إي، وتگدر تفحص التغليف قبل ما تدفع.\n\nس: شلون أعرف درجتي؟\nج: دزيلنا درجة تستخدميها هسه أو صورة بضوء النهار ونساعدچ.",
+        policies: "الدفع كاش عند الاستلام أو زين كاش. الاستبدال خلال 3 أيام إذا المنتج مغلق، والمفتوح ما يرجع لأسباب صحية.",
+      },
+    },
+  },
+  {
+    slug: "cafe",
+    brand: {
+      title: "كوفي ركن",
+      tagline: "كوفي تجريبي (وهمي)",
+      sample: true,
+      color: "#4b3425",
+      accent: "#f2c98a",
+      intro: "اكتب كأنك زبون: اسأل عن القهوة، اطلب، أو احجز طاولة. نفس النظام اللي يشتغل للكوزمتيك، بس تغير القالب والمعلومات.",
+      suggestions: ["شنو أطيب قهوة عدكم؟", "أريد أحجز طاولة لـ 5 أشخاص باچر الساعة 7", "شي بارد ومو حلو هواي", "توصلون للمنصور؟", "عدكم حليب لوز؟"],
+    },
+    tenant: {
+      name: "كوفي ركن (تجريبي)",
+      type: "cafe",
+      botEnabled: true,
+      followupEnabled: true,
+      channels: {},
+      telegramChatId: "",
+      products: [],
+      booking: { enabled: true, slotMinutes: 60, capacity: 6, leadMinutes: 60, maxDays: 14, days: { 0: ["16:00", "00:00"], 1: ["16:00", "00:00"], 2: ["16:00", "00:00"], 3: ["16:00", "00:00"], 4: ["16:00", "01:00"], 5: ["16:00", "01:00"], 6: ["16:00", "00:00"] } },
+      knowledge: {
+        description: "كوفي تجريبي وهمي للعرض: قهوة مختصة وحلويات بيتية، جلسة داخلية هادئة وجلسة خارجية.",
+        hours: "يومياً من 9 الصبح لـ 12 بالليل، والخميس والجمعة لـ 1.",
+        location: "بغداد - المنصور (عنوان تجريبي للعرض).",
+        delivery: "المنصور واليرموك: 2,000 دينار، حوالي 30 دقيقة. غير مناطق: استلام من المحل بس.",
+        menu: "القهوة الحارة:\n- اسبريسو: 3,000\n- لاتيه: 5,000\n- كابتشينو: 5,000\n- فلات وايت: 5,500\n\nالباردة:\n- آيس لاتيه: 5,500\n- آيس أمريكانو: 4,500\n- كولد برو: 6,000\n- سبانش لاتيه: 6,500\n\nالحلويات:\n- تشيز كيك: 6,000\n- كيكة التمر: 5,000\n- كوكيز: 3,000",
+        bestsellers: "سبانش لاتيه بارد: أكثر شي ينطلب، حلاوته متوازنة.\nكيكة التمر: بيتية وتطلع ويه أي قهوة.",
+        upsell: "ويه أي قهوة: كيكة التمر أو كوكيز.",
+        offers: "",
+        faq: "س: عدكم واي فاي ومكان للدراسة؟\nج: إي، الواي فاي مجاني والجلسة الداخلية هادئة.\n\nس: عدكم حليب نباتي؟\nج: إي، شوفان ولوز، وبدون زيادة بالسعر.",
+        policies: "حجز الطاولة ينحفظ 15 دقيقة بعد الوقت. الدفع كاش أو زين كاش.",
+      },
+    },
+  },
 ];
 
 export function seedIfEmpty() {
@@ -142,8 +224,8 @@ export function seedIfEmpty() {
   for (const p of PROSPECTS) {
     const t = prospectTenant(p.slug);
     const data = structuredClone(p.tenant);
-    if (t) db.saveTenant({ id: t.id, name: data.name, type: data.type, knowledge: data.knowledge, integration: data.integration || null, prospect: p.slug });
-    else db.saveTenant({ ...data, prospect: p.slug });
+    if (t) db.saveTenant({ id: t.id, name: data.name, type: data.type, knowledge: data.knowledge, integration: data.integration || null, prospect: p.slug, ...(data.booking ? { booking: data.booking } : {}), ...(data.products && !t.products ? { products: data.products.map(cleanProduct) } : {}) });
+    else db.saveTenant({ ...data, products: (data.products || []).map(cleanProduct), prospect: p.slug });
   }
 }
 

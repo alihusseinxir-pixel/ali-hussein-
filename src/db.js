@@ -7,7 +7,7 @@ import crypto from "node:crypto";
 const DATA_DIR = process.env.DATA_DIR || path.resolve("data");
 const DB_FILE = path.join(DATA_DIR, "db.json");
 
-const empty = () => ({ tenants: [], conversations: [], messages: [], orders: [] });
+const empty = () => ({ tenants: [], conversations: [], messages: [], orders: [], comments: [], posts: [] });
 
 let state = load();
 let saveTimer = null;
@@ -94,6 +94,11 @@ export function findTenantByChannel(channel, accountId) {
     state.tenants.find((t) => (t.channels?.[channel] || "") === String(accountId)) || null
   );
 }
+/** حساب مربوط عن طريق الوسيط (فيسبوك، انستغرام، تيك توك...) */
+export function findTenantBySocialAccount(accountId) {
+  if (!accountId) return null;
+  return state.tenants.find((t) => Object.values(t.social?.accounts || {}).some((a) => a.id === accountId)) || null;
+}
 export function saveTenant(data) {
   const existing = data.id && getTenant(data.id);
   if (existing) {
@@ -112,6 +117,8 @@ export function deleteTenant(id) {
   state.conversations = state.conversations.filter((c) => c.tenantId !== id);
   state.messages = state.messages.filter((m) => !convIds.has(m.conversationId));
   state.orders = state.orders.filter((o) => o.tenantId !== id);
+  state.comments = state.comments.filter((c) => c.tenantId !== id);
+  state.posts = state.posts.filter((p) => p.tenantId !== id);
   persist();
 }
 
@@ -200,6 +207,47 @@ export function updateOrder(id, patch) {
   return o;
 }
 
+export const getOrder = (id) => state.orders.find((x) => x.id === id) || null;
+
+// ---------- التعليقات ----------
+const MAX_COMMENTS = 3000; // نحتفظ بالأحدث حتى تبقى البيانات خفيفة
+export function addComment(data) {
+  if (state.comments.some((c) => c.externalId === data.externalId)) return null;
+  const c = { id: newId("cmt"), ...data, at: now() };
+  state.comments.push(c);
+  if (state.comments.length > MAX_COMMENTS) state.comments = state.comments.slice(-MAX_COMMENTS);
+  persist();
+  return c;
+}
+export const getComment = (id) => state.comments.find((c) => c.id === id) || null;
+export const listComments = (tenantId) => state.comments.filter((c) => c.tenantId === tenantId).reverse();
+export function updateComment(id, patch) {
+  const c = getComment(id);
+  if (!c) return null;
+  Object.assign(c, patch);
+  persist();
+  return c;
+}
+
+// ---------- المنشورات ----------
+export function addPost(data) {
+  const p = { id: newId("pst"), ...data, createdAt: now() };
+  state.posts.push(p);
+  persist();
+  return p;
+}
+export const getPost = (id) => state.posts.find((p) => p.id === id) || null;
+export const listPosts = (tenantId) => state.posts.filter((p) => p.tenantId === tenantId).reverse();
+export const findPostBySocialId = (tenantId, socialId) =>
+  (socialId && state.posts.find((p) => p.socialId === socialId && (!tenantId || p.tenantId === tenantId))) || null;
+export function updatePost(id, patch) {
+  const p = getPost(id);
+  if (!p) return null;
+  Object.assign(p, patch);
+  persist();
+  return p;
+}
+
 export function _resetForTests() {
   state = empty();
 }
@@ -233,6 +281,9 @@ export function analytics(tenantId, days = 30) {
     returningCustomers: returning,
     botMessages: msgs.filter((m) => m.role === "bot").length,
     byChannel,
+    comments: state.comments.filter((c) => c.tenantId === tenantId && Date.parse(c.at) >= since).length,
+    commentsReplied: state.comments.filter((c) => c.tenantId === tenantId && Date.parse(c.at) >= since && c.status === "replied").length,
+    postsPublished: state.posts.filter((p) => p.tenantId === tenantId && Date.parse(p.createdAt) >= since && ["published", "partial"].includes(p.status)).length,
   };
 }
 
