@@ -44,7 +44,7 @@ const filmTime = () => {
 
 // مشهد العيادة: صور مصيّرة مسبقاً (web/render) تتبدل ويا التمرير. كل قياس بملف واحد: 4 بايت طول الفهرس، ثم الفهرس JSON {times, order, sizes}، ثم الصور من الخشن للناعم
 {
-  const FILES = { wide: "film/wide-51d03a13.bin", tall: "film/tall-6f3bcbe5.bin" };
+  const FILES = { wide: "film/wide-48e59e0e.bin", tall: "film/tall-ad899cf9.bin" };
   const root = document.documentElement;
   const canvas = document.querySelector("#stage");
   const ctx = canvas.getContext("2d", { alpha: false });
