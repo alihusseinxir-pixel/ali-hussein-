@@ -117,6 +117,14 @@
         <h3>أيام وساعات الحجز</h3>
         <div id="bookingDays"></div>
         <p class="muted">إذا الدوام يعبر نص الليل (مثلاً 18:00 لـ 01:00) اكتبه عادي، النظام يفهمه.</p>
+        <h3>تذكير المواعيد</h3>
+        <label class="check"><input type="checkbox" name="remind" /> ذكّر المراجع قبل موعده واطلب منه يأكد الحضور</label>
+        <div class="grid3">
+          <label>التذكير الأول قبل (ساعة)<input name="hoursBefore" type="number" min="3" max="72" /></label>
+          <label>التذكير الثاني قبل (ساعة، 0 = بدون)<input name="secondHours" type="number" min="0" max="12" /></label>
+          <label>اسم قالب واتساب<input name="template" dir="ltr" pattern="[a-z0-9_]+" /></label>
+        </div>
+        <p class="muted">التذكير يوصل بين 9 الصبح و10 بالليل. إذا مرت 24 ساعة على آخر رسالة من المراجع، لازم واتساب مربوط وبيه قالب معتمد بهذا الاسم، وإلا يوصلك إشعار تتصل بيه. إذا الرد الآلي متوقف، التذكير يتوقف وياه.</p>
         <div class="actions"><button type="submit">حفظ</button><span id="bookingState" class="muted" role="status"></span></div>
       </form>
     </section>

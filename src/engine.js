@@ -5,6 +5,7 @@ import * as whatsapp from "./channels/whatsapp.js";
 import * as meta from "./channels/meta.js";
 import { sendSocialMessage } from "./channels/social.js";
 import { notifyOwner } from "./notify.js";
+import { answerReminder } from "./reminders.js";
 import { downloadWhatsAppImage, downloadUrlImage } from "./media.js";
 
 const senders = {
@@ -14,7 +15,7 @@ const senders = {
 };
 
 /** التوكن لكل محل (إذا عنده حساب Meta خاص) أو التوكن العام من الإعدادات */
-function tokenFor(tenant, channel) {
+export function tokenFor(tenant, channel) {
   if (channel === "whatsapp") return tenant.secrets?.whatsappToken || process.env.WHATSAPP_TOKEN;
   return tenant.secrets?.pageToken || process.env.META_PAGE_TOKEN;
 }
@@ -83,6 +84,17 @@ export async function handleIncoming(incoming) {
   if (!saved) return null; // رسالة مكررة
   if (incoming.image && !(await fetchImage(tenant, incoming, saved.id))) {
     db.updateMessage(saved.id, { media: "image-unavailable" });
+  }
+
+  // جواب زر التذكير يتسجل حتى لو موظف ماسك المحادثة، بس وقتها ما نرد عليه آلياً
+  const quick = await answerReminder(tenant, conversation, incoming.text);
+  if (quick) {
+    if (!tenant.botEnabled || db.getConversation(conversation.id).mode === "human") return null;
+    const message = db.addMessage({ conversationId: conversation.id, role: "bot", text: quick });
+    await deliver(tenant, db.getConversation(conversation.id), quick).catch((err) =>
+      db.addMessage({ conversationId: conversation.id, role: "note", text: `⚠️ ما وصل الرد للزبون: ${err.message}` })
+    );
+    return { reply: quick, buttons: [], actions: [], message };
   }
 
   if (!tenant.botEnabled || db.getConversation(conversation.id).mode === "human") return null;

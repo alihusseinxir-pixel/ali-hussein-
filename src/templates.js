@@ -4,6 +4,8 @@ const FILL = "✍️"; // كل سطر بيه هاي العلامة لازم ين
 
 const week = (open, close, off = []) => Object.fromEntries([0, 1, 2, 3, 4, 5, 6].filter((d) => !off.includes(d)).map((d) => [d, [open, close]]));
 
+const REMIND = { enabled: true, hoursBefore: 24, secondHours: 2, template: "appointment_reminder" };
+
 export const TEMPLATES = {
   cosmetics: {
     label: "كوزمتيك وعناية",
@@ -62,7 +64,7 @@ export const TEMPLATES = {
       menu: `${FILL} كشفية: 25,000`,
       policies: `${FILL} الحضور قبل الموعد بـ 10 دقايق. التأجيل قبل ... ساعة.`,
     },
-    booking: { enabled: true, slotMinutes: 20, capacity: 1, leadMinutes: 60, maxDays: 30, days: week("16:00", "21:00", [5]) },
+    booking: { enabled: true, slotMinutes: 20, capacity: 1, leadMinutes: 60, maxDays: 30, days: week("16:00", "21:00", [5]), reminders: REMIND },
   },
   salon: {
     label: "صالون وتجميل",
@@ -74,7 +76,7 @@ export const TEMPLATES = {
       menu: `${FILL} قص شعر: 10,000`,
       policies: `${FILL} الإلغاء قبل ... ساعة.`,
     },
-    booking: { enabled: true, slotMinutes: 45, capacity: 2, leadMinutes: 60, maxDays: 30, days: week("11:00", "20:00") },
+    booking: { enabled: true, slotMinutes: 45, capacity: 2, leadMinutes: 60, maxDays: 30, days: week("11:00", "20:00"), reminders: REMIND },
   },
   fashion: {
     label: "ملابس وأحذية",

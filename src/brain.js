@@ -5,6 +5,7 @@ import { quote } from "./pricing.js";
 import { getImage } from "./media.js";
 import { productsPrompt, searchProducts, shortage, moveStock } from "./products.js";
 import { freeSlots, nextFreeDay, slotStart, describe, today } from "./booking.js";
+import { manageAppointment, upcomingFor } from "./reminders.js";
 import { typeHint, filledOnly } from "./templates.js";
 import { bunzConfig, contextFor as bunzContext, placeOrder as bunzPlaceOrder } from "./integrations/bunz.js";
 
@@ -60,6 +61,7 @@ const BASE_RULES = `انت أفضل موظف مبيعات وخدمة زبائن 
 - remember_customer: أول ما تعرف اسم الزبون أو عنوانه أو رقمه أو شي يفضله (مثلاً "ما يحب الحار" أو "يفضل المواعيد العصر")، احفظه حتى المرة الجاية تخدمه أسرع.
 - search_products (إذا موجودة): تفتش مخزون المنتجات بالاسم أو النوع وترجع السعر والكمية والخيارات.
 - check_availability و book_appointment (إذا موجودة): للمواعيد وحجز الأماكن. شوف الأوقات الفارغة أول، اعرض وقتين أو ثلاثة بس، وبعد ما الزبون يختار ويعطيك اسمه احجزله. لا تگول "انحجز" إلا إذا رجعت الأداة تأكيد. إذا الأداتين موجودات، لا تستخدم create_request للمواعيد.
+- manage_appointment (إذا موجودة): للزبون اللي عنده موعد جاي ويريد يأكده أو يأجله أو يلغيه. إذا عنده أكثر من موعد، اسأله أي واحد. للتأجيل: شوف check_availability أول وخليه يختار الوقت، وبعدها استخدم reschedule. لا تلغي إلا إذا گال بوضوح إنه يريد يلغي، ولا تحجز موعد جديد بدل التأجيل.
 - handoff_to_human: شكوى، زبون زعلان، يطلب موظف، سؤال جوابه مو موجود، فلوس أو استرجاع، أو أي حالة حساسة. بعدها گله إن موظف راح يتواصل وياه قريباً.
 
 بعد ما تسجل طلب، لا تگول "تأكد نهائياً" إلا إذا المعلومات تگول هيچ؛ گول "انسجل وراح نتواصل وياك للتأكيد" إذا مو واضح.`;
@@ -245,10 +247,21 @@ const BOOKING_TOOLS = [
     }),
   },
 ];
+const MANAGE_APPOINTMENT = {
+  name: "manage_appointment",
+  description: "يأكد أو يأجل أو يلغي موعد جاي لنفس الزبون. أرقام المواعيد مكتوبة بمعلومات الزبون.",
+  strict: true,
+  input_schema: obj({
+    appointment_id: { type: "string", description: "رقم الموعد (6 خانات)" },
+    action: { type: "string", enum: ["confirm", "reschedule", "cancel"] },
+    date: { type: "string", description: "التاريخ الجديد YYYY-MM-DD للتأجيل، وإلا فارغ" },
+    time: { type: "string", description: "الوقت الجديد HH:MM للتأجيل، وإلا فارغ" },
+  }),
+};
 function toolsFor(tenant) {
   const tools = bunzConfig(tenant) ? [...TOOLS.filter((t) => t.name !== "create_request"), PLACE_MENU_ORDER] : [...TOOLS];
   if (tenant.products?.length) tools.push(SEARCH_PRODUCTS);
-  if (tenant.booking?.enabled) tools.push(...BOOKING_TOOLS);
+  if (tenant.booking?.enabled) tools.push(...BOOKING_TOOLS, MANAGE_APPOINTMENT);
   return tools;
 }
 
@@ -314,6 +327,7 @@ function customerContext(conversation) {
   if (p.preferences) lines.push(`تفضيلات: ${p.preferences}`);
   if (p.orderCount) lines.push(`عدد طلباته السابقة: ${p.orderCount}`);
   if (p.lastOrder) lines.push(`آخر طلب: ${p.lastOrder}`);
+  for (const o of upcomingFor(conversation).slice(0, 5)) lines.push(`موعد جاي رقم ${o.id.slice(-6)}: ${o.summary}، ${o.when}${o.attendance === "confirmed" ? " (أكد حضوره)" : ""}`);
   if (conversation.cart?.lines?.length) lines.push(`السلة الحالية (مو مؤكدة بعد):\n${conversation.cart.text}`);
   return lines.length ? `<الزبون>\n${lines.join("\n")}\n</الزبون>` : "زبون جديد، ماكو معلومات محفوظة عنه.";
 }
@@ -514,6 +528,11 @@ async function runTool(tu, tenant, conversation, history = []) {
     const p = conv.profile || {};
     db.updateConversation(conv.id, { stage: "ordered", profile: { ...p, name: input.customer_name, phone: input.phone || p.phone || "", lastOrder: `${order.summary} (${when})`, orderCount: (p.orderCount || 0) + 1 } });
     return { result: `انحجز الموعد: ${when}، رقم الحجز ${order.id.slice(-6)}. صاحب المحل وصله إشعار.`, action: { type: "order", order } };
+  }
+
+  if (tu.name === "manage_appointment") {
+    const r = await manageAppointment(tenant, conv, input);
+    return { result: r.result, action: null, isError: !r.ok };
   }
 
   if (tu.name === "remember_customer") {

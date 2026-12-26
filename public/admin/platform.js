@@ -152,6 +152,10 @@
     f.slotMinutes.value = b.slotMinutes ?? 30;
     f.capacity.value = b.capacity ?? 1;
     f.leadMinutes.value = b.leadMinutes ?? 60;
+    f.remind.checked = Boolean(b.reminders?.enabled);
+    f.hoursBefore.value = b.reminders?.hoursBefore ?? 24;
+    f.secondHours.value = b.reminders?.secondHours ?? 2;
+    f.template.value = b.reminders?.template ?? "appointment_reminder";
     DAYS.forEach((_, i) => {
       const r = b.days?.[i];
       f.querySelector(`[data-day="${i}"]`).checked = Boolean(r);
@@ -168,7 +172,7 @@
       });
       const booking = await api(`/tenants/${tenantId}/booking`, {
         method: "PUT",
-        body: { enabled: f.enabled.checked, slotMinutes: f.slotMinutes.value, capacity: f.capacity.value, leadMinutes: f.leadMinutes.value, maxDays: tenant().booking?.maxDays, days },
+        body: { enabled: f.enabled.checked, slotMinutes: f.slotMinutes.value, capacity: f.capacity.value, leadMinutes: f.leadMinutes.value, maxDays: tenant().booking?.maxDays, days, reminders: { enabled: f.remind.checked, hoursBefore: f.hoursBefore.value, secondHours: f.secondHours.value, template: f.template.value } },
       });
       keepTenant({ id: tenantId, booking });
       say("#bookingState", "✓ انحفظ");

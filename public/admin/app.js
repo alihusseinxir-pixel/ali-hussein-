@@ -22,6 +22,9 @@ const CHANNEL_NAMES = { whatsapp: "واتساب", messenger: "ماسنجر", ins
 const ORDER_KINDS = { order: "طلب", appointment: "موعد", reservation: "حجز", other: "طلب" };
 const STAGES = { browsing: "يستفسر", quoted: "شاف السعر", ordered: "طلب ✓", handoff: "عند موظف" };
 const ORDER_STATUS = { new: "جديد", confirmed: "مؤكد", done: "منتهي", cancelled: "ملغي" };
+const VISIT_STATUS = { new: "جديد", confirmed: "محجوز", done: "حضر", no_show: "ما حضر", cancelled: "ملغي" };
+const ATTENDANCE = { asked: "⏳ انسأل وما جاوب", confirmed: "✅ أكد حضوره", declined: "❌ اعتذر", needs_call: "📞 يحتاج اتصال" };
+const statusesOf = (o) => (o.kind === "appointment" ? VISIT_STATUS : ORDER_STATUS);
 
 let tenants = [];
 let tenantId = localStorage.getItem("tenantId");
@@ -306,6 +309,12 @@ async function loadStats() {
     ["تحويل لموظف", num(a.handoffs), ""],
     ["ردود النظام", num(a.botMessages), "رسائل ما احتاجت موظف"],
     ["التعليقات", num(a.comments), `${num(a.commentsReplied)} انرد عليها`],
+    ...(tenant()?.booking?.enabled
+      ? [
+          ["تذكيرات المواعيد", num(a.appointments.reminded), `${num(a.appointments.confirmed)} أكدوا، ${num(a.appointments.cancelledEarly)} اعتذروا قبل الموعد`],
+          ["حضروا", num(a.appointments.attended), `${num(a.appointments.noShow)} ما حضروا`],
+        ]
+      : []),
     ["منشورات نزلت", num(a.postsPublished), ""],
   ];
   renderReport(tenant()?.reports?.[0]);
@@ -321,11 +330,11 @@ async function loadOrders() {
   $("#ordersList").innerHTML = orders.length
     ? orders
         .map(
-          (o) => `<div class="card"><h4><span>${ORDER_KINDS[o.kind] || "طلب"} · ${esc(o.customer_name)}</span><span class="tag">${ORDER_STATUS[o.status] || o.status}</span></h4>
+          (o) => `<div class="card"><h4><span>${ORDER_KINDS[o.kind] || "طلب"} · ${esc(o.customer_name)}</span><span class="tag">${statusesOf(o)[o.status] || o.status}</span></h4>
       <div class="sum">${esc(o.summary)}</div>${o.total ? `<div><strong>${Number(o.total).toLocaleString("en-US")} د.ع</strong>${o.upsell_accepted ? ' <span class="tag">🔥 قبل اقتراح</span>' : ""}</div>` : ""}
-      ${o.phone ? `<div>📞 ${esc(o.phone)}</div>` : ""}${o.address ? `<div>📍 ${esc(o.address)}</div>` : ""}${o.when ? `<div>🕒 ${esc(o.when)}</div>` : ""}${o.notes ? `<div>📝 ${esc(o.notes)}</div>` : ""}
+      ${o.phone ? `<div>📞 ${esc(o.phone)}</div>` : ""}${o.address ? `<div>📍 ${esc(o.address)}</div>` : ""}${o.when ? `<div>🕒 ${esc(o.when)}</div>` : ""}${ATTENDANCE[o.attendance] ? `<div>${ATTENDANCE[o.attendance]}</div>` : ""}${o.notes ? `<div>📝 ${esc(o.notes)}</div>` : ""}
       <div class="muted">${CHANNEL_NAMES[o.channel] || o.channel} · ${fmtTime(o.createdAt)}</div>
-      <div class="actions">${Object.entries(ORDER_STATUS)
+      <div class="actions">${Object.entries(statusesOf(o))
         .filter(([k]) => k !== o.status)
         .map(([k, v]) => `<button class="ghost small" data-order="${o.id}" data-status="${k}">${v}</button>`)
         .join("")}</div></div>`

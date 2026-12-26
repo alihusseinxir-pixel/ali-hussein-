@@ -41,6 +41,12 @@ export function parseWebhook(body) {
   return out;
 }
 
+/** قالب معتمد من Meta: الطريقة الوحيدة نراسل زبون مرت 24 ساعة على آخر رسالة منه. نصه وأزراره تنكتب بحساب واتساب. */
+export function sendTemplate({ accountId, customerId, token, name, language = "ar", params }) {
+  const parameters = params.map((p) => ({ type: "text", text: String(p).replace(/\s+/g, " ").trim().slice(0, 200) || "-" }));
+  return post({ accountId, customerId, token, payload: { type: "template", template: { name, language: { code: language }, components: [{ type: "body", parameters }] } } });
+}
+
 export async function sendText({ accountId, customerId, text, token, buttons = [] }) {
   // واتساب: لحد 3 أزرار، عنوان كل زر 20 حرف كحد أقصى، والنص 1024 حرف
   const payload = buttons.length
@@ -55,6 +61,10 @@ export async function sendText({ accountId, customerId, text, token, buttons = [
         },
       }
     : { type: "text", text: { preview_url: false, body: text.slice(0, 4096) } };
+  return post({ accountId, customerId, token, payload });
+}
+
+async function post({ accountId, customerId, token, payload }) {
   const url = is360() ? `${D360()}/messages` : `${GRAPH()}/${accountId}/messages`;
   const res = await fetch(url, {
     method: "POST",

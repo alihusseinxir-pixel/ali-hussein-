@@ -255,6 +255,19 @@ export function _resetForTests() {
 // ---------- الإحصائيات ----------
 /** قنوات التجربة (من اللوحة ومن موقع البيع) ما تنحسب بالإحصائيات */
 export const TEST_CHANNELS = new Set(["simulator", "demo"]);
+/** المواعيد اللي وقتها ضمن الفترة: كم واحد حضر، وكم واحد ما إجا */
+function appointmentStats(tenantId, since) {
+  const all = state.orders.filter((o) => o.tenantId === tenantId && !TEST_CHANNELS.has(o.channel) && o.kind === "appointment" && o.bookingAt);
+  const past = all.filter((o) => o.bookingAt >= since && o.bookingAt <= Date.now());
+  const count = (list, f) => list.filter(f).length;
+  return {
+    reminded: count(all, (o) => o.reminderSent && o.bookingAt >= since),
+    confirmed: count(all, (o) => o.attendance === "confirmed" && o.bookingAt >= since),
+    cancelledEarly: count(all, (o) => o.cancelledBy === "customer" && o.bookingAt >= since),
+    attended: count(past, (o) => o.status === "done"),
+    noShow: count(past, (o) => o.status === "no_show"),
+  };
+}
 export function analytics(tenantId, days = 30) {
   const since = Date.now() - days * 24 * 60 * 60 * 1000;
   const convs = state.conversations.filter((c) => c.tenantId === tenantId && !TEST_CHANNELS.has(c.channel) && Date.parse(c.createdAt) >= since);
@@ -283,6 +296,7 @@ export function analytics(tenantId, days = 30) {
     byChannel,
     comments: state.comments.filter((c) => c.tenantId === tenantId && Date.parse(c.at) >= since).length,
     commentsReplied: state.comments.filter((c) => c.tenantId === tenantId && Date.parse(c.at) >= since && c.status === "replied").length,
+    appointments: appointmentStats(tenantId, since),
     postsPublished: state.posts.filter((p) => p.tenantId === tenantId && Date.parse(p.createdAt) >= since && ["published", "partial"].includes(p.status)).length,
   };
 }

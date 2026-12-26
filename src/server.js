@@ -10,6 +10,7 @@ import { aiEnabled } from "./brain.js";
 import { seedIfEmpty, demoTenant, salesTenant, prospectTenant, prospectBrand } from "./seed.js";
 import { notifyText } from "./notify.js";
 import { runFollowups, startFollowupLoop } from "./followup.js";
+import { runReminders } from "./reminders.js";
 import { generateReport, runDailyReports } from "./report.js";
 import { correctBotReply } from "./engine.js";
 import { adminAuth, clientIp } from "./auth.js";
@@ -18,6 +19,7 @@ import { validSocialSignature, parseSocialEvent, socialEnabled } from "./channel
 import { handleComment } from "./comments.js";
 import { applyPostUpdate } from "./publish.js";
 import { TEMPLATES } from "./templates.js";
+import { bookedAt } from "./booking.js";
 import { moveStock, shortage } from "./products.js";
 
 const app = express();
@@ -93,7 +95,7 @@ function cronAuth(req, res, next) {
     return res.sendStatus(401);
   next();
 }
-app.post("/cron/followups", cronAuth, async (_req, res) => res.json({ sent: await runFollowups() }));
+app.post("/cron/followups", cronAuth, async (_req, res) => res.json({ sent: await runFollowups(), reminders: await runReminders() }));
 app.post("/cron/report", cronAuth, async (_req, res) => {
   res.json({ started: true }); // التقرير ياخذ وقت، نرد فوراً ونكمل
   runDailyReports().catch((e) => console.error("[report]", e));
@@ -218,12 +220,18 @@ api.put("/orders/:id", (req, res) => {
   const o = db.getOrder(req.params.id);
   const status = req.body?.status;
   if (!o) return res.sendStatus(404);
-  if (!["new", "confirmed", "done", "cancelled"].includes(status)) return res.status(400).json({ error: "حالة غير معروفة" });
+  if (!["new", "confirmed", "done", "no_show", "cancelled"].includes(status)) return res.status(400).json({ error: "حالة غير معروفة" });
   // الإلغاء يرجع الكمية للمخزون، والرجوع عن الإلغاء ينقصها
   if (o.items?.length && !db.TEST_CHANNELS.has(o.channel) && (o.status === "cancelled") !== (status === "cancelled")) {
     const missing = status === "cancelled" ? "" : shortage(db.getTenant(o.tenantId)?.products, o.items);
     if (missing) return res.status(400).json({ error: `الكمية ما تكفي: ${missing}` });
     moveStock(o.tenantId, o.items, status === "cancelled" ? 1 : -1);
+  }
+  if (status === "no_show" && o.kind !== "appointment") return res.status(400).json({ error: "هاي الحالة للمواعيد بس" });
+  // الموعد الملغي ممكن وقته انحجز لغيره
+  if (o.bookingAt > Date.now() && o.status === "cancelled" && status !== "cancelled") {
+    const t = db.getTenant(o.tenantId);
+    if (t?.booking && bookedAt(o.tenantId, db.TEST_CHANNELS.has(o.channel), o.bookingAt) >= t.booking.capacity) return res.status(400).json({ error: "الوقت انحجز لغيره" });
   }
   res.json(db.updateOrder(o.id, { status }));
 });

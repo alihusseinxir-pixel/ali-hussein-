@@ -3,6 +3,7 @@
 import * as db from "./db.js";
 import { generateFollowup } from "./brain.js";
 import { deliver } from "./engine.js";
+import { runReminders } from "./reminders.js";
 
 const AFTER_MIN = () => Number(process.env.FOLLOWUP_AFTER_MIN ?? 60);
 const WINDOW_MS = 23 * 60 * 60 * 1000;
@@ -46,5 +47,8 @@ export async function runFollowups(now = Date.now()) {
 
 export function startFollowupLoop() {
   const every = Number(process.env.FOLLOWUP_CHECK_MIN ?? 5) * 60 * 1000;
-  setInterval(() => runFollowups().catch((e) => console.error("[followup]", e)), every).unref();
+  setInterval(() => {
+    runFollowups().catch((e) => console.error("[followup]", e));
+    runReminders().catch((e) => console.error("[reminder]", e));
+  }, every).unref();
 }
