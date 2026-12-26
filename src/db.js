@@ -86,7 +86,27 @@ export function listTenants() {
   return state.tenants;
 }
 export function getTenant(id) {
-  return state.tenants.find((t) => t.id === id) || null;
+  return state.tenants.find((t) => t.id === id) || guests.get(id) || null;
+}
+/** عيادات التجربة من الموقع: بالذاكرة بس، ما تنحفظ وما تبين باللوحة */
+const guests = new Map();
+export const GUEST = "guest_";
+export function addGuestTenant(t) {
+  guests.set(t.id, t);
+  return t;
+}
+export function pruneGuests(maxAgeMs, maxCount) {
+  const ids = [...guests.values()].sort((a, b) => b.seenAt - a.seenAt);
+  for (const [i, t] of ids.entries())
+    if (i >= maxCount || Date.now() - t.seenAt > maxAgeMs) {
+      guests.delete(t.id);
+      deleteTenant(t.id); // محادثاتها ومواعيدها التجريبية
+    }
+}
+/** بقايا تجارب من قبل إعادة التشغيل */
+export function purgeGuests() {
+  const old = new Set([...state.conversations, ...state.orders].map((x) => x.tenantId).filter((id) => String(id).startsWith(GUEST) && !guests.has(id)));
+  for (const id of old) deleteTenant(id);
 }
 /** يلقى المحل حسب رقم الواتساب أو صفحة الفيسبوك أو حساب الانستغرام اللي وصلت عليه الرسالة */
 export function findTenantByChannel(channel, accountId) {

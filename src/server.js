@@ -19,6 +19,7 @@ import { handleComment } from "./comments.js";
 import { applyPostUpdate } from "./publish.js";
 import { TEMPLATES } from "./templates.js";
 import { moveStock, shortage } from "./products.js";
+import { guestTenant } from "./guest.js";
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
@@ -270,15 +271,27 @@ function demoLimit(req, res, next) {
   next();
 }
 
-app.post("/demo/chat", demoLimit, async (req, res) => {
-  const { sessionId, text, mode, slug } = req.body || {};
+// تجربة «باسم عيادتك» إلها حد يومي خاص بيها، حتى ما تاكل حصة باقي التجارب
+const CLINIC_PER_DAY = Number(process.env.DEMO_CLINIC_PER_DAY || 200);
+let clinicDay = "", clinicCount = 0;
+function clinicLimit(req, res, next) {
+  if (!req.body?.clinic) return next();
+  const today = new Date().toISOString().slice(0, 10);
+  if (today !== clinicDay) (clinicDay = today), (clinicCount = 0);
+  if (clinicCount >= CLINIC_PER_DAY) return res.status(429).json({ error: "اكتملت تجارب اليوم. اترك رقمك ونتواصل معك." });
+  clinicCount++;
+  next();
+}
+
+app.post("/demo/chat", demoLimit, clinicLimit, async (req, res) => {
+  const { sessionId, text, mode, slug, clinic } = req.body || {};
   const clean = String(text || "").trim().slice(0, 500);
   const sid = String(sessionId || "").replace(/[^a-z0-9]/gi, "").slice(0, 24);
-  const tenant = slug ? prospectTenant(String(slug)) : mode === "sales" ? salesTenant() : demoTenant();
+  const tenant = clinic ? guestTenant(clinic, sid) : slug ? prospectTenant(String(slug)) : mode === "sales" ? salesTenant() : demoTenant();
   if (!clean || !sid || !tenant) return res.status(400).json({ error: "رسالة فارغة" });
   try {
     const result = await handleIncoming({ channel: "demo", tenantId: tenant.id, customerId: `demo-${sid}`, customerName: "", text: clean });
-    if (!result?.reply && slug) {
+    if (!result?.reply && (slug || clinic)) {
       const c = db.listConversations(tenant.id).find((x) => x.customerId === `demo-${sid}`);
       if (c?.mode === "human") return res.json({ reply: "", buttons: [], events: [{ type: "handoff_active" }] });
     }
@@ -339,6 +352,7 @@ app.use("/admin", adminAuth, express.static(path.resolve("public/admin")));
 app.use("/", express.static(path.resolve("public/site")));
 
 await db.init();
+db.purgeGuests();
 seedIfEmpty();
 for (const sig of ["SIGINT", "SIGTERM"])
   process.on(sig, async () => {

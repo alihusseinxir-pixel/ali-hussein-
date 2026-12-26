@@ -31,6 +31,8 @@
   </header>
 
   <main id="top">
+  <div class="film" id="film">
+  <canvas id="stage" aria-hidden="true"></canvas>
   <section class="hero">
     <div class="wrap two">
       <div>
@@ -67,6 +69,8 @@
     </div>
   </section>
 
+  </div>
+
   <section class="care">
     <div class="wrap">
       <h2>لا يشخّص.<br />لا يصف علاجاً.</h2>
@@ -82,18 +86,27 @@
     <div><h3>التقارير</h3><p>ملخص يومي لاستفسارات مراجعيك</p></div>
   </section>
 
-  <section class="try">
+  <section class="try" id="try">
     <div class="wrap two">
       <div>
-        <h2>تحدّث معه.</h2>
-        <p>اكتب كأنك مراجع.</p>
+        <h2>جرّبه باسم عيادتك.</h2>
+        <form id="clinicForm" class="setup">
+          <label>اسم العيادة أو المركز<input id="c-name" name="name" required minlength="2" maxlength="40" autocomplete="organization" /></label>
+          <fieldset class="picks"><legend>التخصص</legend><div id="c-types"></div></fieldset>
+          <fieldset class="picks"><legend>الخدمات</legend><div id="c-services"></div></fieldset>
+          <div class="hours">
+            <label>الدوام من<select id="c-from" name="from"></select></label>
+            <label>إلى<select id="c-to" name="to"></select></label>
+          </div>
+          <button class="btn" type="submit">ابدأ المحادثة</button>
+        </form>
       </div>
-      <div class="phone" data-mode="clinic">
-        <div class="phone-top"><b id="demoTitle"></b><small>عيادة افتراضية</small></div>
+      <div class="phone" id="demo" data-mode="clinic">
+        <div class="phone-top"><b id="demoTitle"></b><small id="demoNote">عيادة افتراضية</small></div>
         <div id="chat" class="chat" aria-live="polite"></div>
         <div id="suggest" class="suggest"></div>
         <form id="chatForm" class="composer">
-          <input id="chatInput" maxlength="500" autocomplete="off" aria-label="رسالتك" placeholder="اكتب سؤالك" />
+          <input id="chatInput" maxlength="500" autocomplete="off" aria-label="رسالتك" placeholder="اكتب كأنك مراجع" />
           <button class="btn" type="submit">إرسال</button>
         </form>
       </div>

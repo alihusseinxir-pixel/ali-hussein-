@@ -32,27 +32,26 @@
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
-// intro: مثال ثابت يبين بأول المحادثة، ما ينرسل للسيرفر
-const MODES = {
-  clinic: {
-    title: "عيادة لمسة",
-    intro: [["in", "شكد تاخذ جلسة تنظيف الأسنان؟"], ["out", "أهلاً وسهلاً. الجلسة حوالي 45 دقيقة. تحب أرتبلك موعد؟"]],
-    suggest: ["أريد موعد باچر العصر", "عندي حساسية، يصير أسوي ليزر؟"],
-  },
+// عيادة لمسة الوهمية تبين بالبداية، وبعد ما الزائر يكتب اسم عيادته ترد المحادثة باسمها
+const TYPES = {
+  beauty: { label: "تجميل", services: ["استشارة تجميل", "ليزر", "تنظيف بشرة", "بوتوكس وفيلر"] },
+  dental: { label: "أسنان", services: ["كشف أسنان", "تنظيف", "تبييض", "تقويم"] },
+  medical: { label: "طبية", services: ["كشف طبي", "مراجعة", "جلدية", "تغذية"] },
 };
-
-const mode = document.querySelector("[data-mode]").dataset.mode;
+const sampleChat = {
+  title: "عيادة لمسة",
+  note: "عيادة افتراضية",
+  slug: $("#demo").dataset.mode,
+  log: [{ who: "in", text: "شكد تاخذ جلسة تنظيف الأسنان؟" }, { who: "out", text: "أهلاً وسهلاً. الجلسة حوالي 45 دقيقة. تحب أرتبلك موعد؟" }],
+  suggest: ["أريد موعد باچر العصر", "عندي حساسية، يصير أسوي ليزر؟"],
+};
+const newSid = () => Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
+let chat = { ...sampleChat, sid: newSid(), fresh: true };
 let busy = false;
-const sessions = {};
-const logs = { [mode]: [] };
-const sid = () => (sessions[mode] ||= Math.random().toString(36).slice(2, 12) + Date.now().toString(36));
 
 function render(typing = false) {
-  const m = MODES[mode];
-  const log = logs[mode];
-  const all = [...m.intro.map(([who, text]) => ({ who, text })), ...log];
   $("#chat").innerHTML =
-    all
+    chat.log
       .map((x) => {
         if (x.who === "event") return `<div class="event">${esc(x.text)}</div>`;
         const chips = x.buttons?.length ? `<div class="chips">${x.buttons.map((b) => `<button type="button" data-q="${esc(b)}">${esc(b)}</button>`).join("")}</div>` : "";
@@ -61,13 +60,14 @@ function render(typing = false) {
       .join("") + (typing ? '<div class="typing" role="status" aria-label="يكتب الآن"><i></i><i></i><i></i></div>' : "");
   $("#chat").scrollTop = $("#chat").scrollHeight;
   $("#chat").querySelectorAll("[data-q]").forEach((b) => (b.onclick = () => send(b.dataset.q)));
-  $("#suggest").innerHTML = log.length ? "" : m.suggest.map((q) => `<button type="button">${esc(q)}</button>`).join("");
+  $("#suggest").innerHTML = chat.fresh ? chat.suggest.map((q) => `<button type="button">${esc(q)}</button>`).join("") : "";
   $("#suggest").querySelectorAll("button").forEach((b) => (b.onclick = () => send(b.textContent)));
-  $("#demoTitle").textContent = m.title;
+  $("#demoTitle").textContent = chat.title;
+  $("#demoNote").textContent = chat.note;
 }
 
-async function ask(slug, text) {
-  const res = await fetch("/demo/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sessionId: sid(), text, slug }) });
+async function ask(c, text) {
+  const res = await fetch("/demo/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sessionId: c.sid, text, ...(c.clinic ? { clinic: c.clinic } : { slug: c.slug }) }) });
   const data = await res.json().catch(() => ({}));
   return res.ok ? data : { reply: data.error || "حدث خطأ، حاول مرة ثانية" };
 }
@@ -76,18 +76,16 @@ async function send(text) {
   text = String(text || "").trim();
   if (!text || busy) return;
   busy = true;
-  const m = mode;
-  logs[m].push({ who: "in", text });
+  const c = chat;
+  c.fresh = false;
+  c.log.push({ who: "in", text });
   render(true);
   try {
-    const data = await (window.shtamurPreview || ask)(m, text);
-    if (data.reply) logs[m].push({ who: "out", text: data.reply, buttons: data.buttons });
-    for (const e of data.events || []) {
-      if (e.type === "order") logs[m].push({ who: "event", text: "سُجّل الموعد، ووصل إشعار إلى العيادة" });
-      else logs[m].push({ who: "event", text: "حُوّلت المحادثة إلى فريق العيادة" });
-    }
+    const data = await (window.shtamurPreview || ask)(c, text);
+    if (data.reply) c.log.push({ who: "out", text: data.reply, buttons: data.buttons });
+    for (const e of data.events || []) c.log.push({ who: "event", text: e.type === "order" ? "سُجّل الموعد، ووصل إشعار إلى العيادة" : "حُوّلت المحادثة إلى فريق العيادة" });
   } catch {
-    logs[m].push({ who: "out", text: "انقطع الاتصال، حاول مرة ثانية" });
+    c.log.push({ who: "out", text: "انقطع الاتصال، حاول مرة ثانية" });
   }
   busy = false;
   render();
@@ -100,7 +98,71 @@ $("#chatForm").addEventListener("submit", (e) => {
   $("#chatInput").value = "";
   send(v);
 });
+
+// إعداد العيادة: الاسم والتخصص والخدمات والدوام
+const hourLabel = (h) => `${h % 12 || 12} ${h < 12 ? "صباحاً" : h < 15 ? "ظهراً" : h < 18 ? "عصراً" : "مساءً"}`;
+const hourOptions = (a, b, sel) => Array.from({ length: b - a + 1 }, (_, i) => a + i).map((h) => `<option value="${h}"${h === sel ? " selected" : ""}>${hourLabel(h)}</option>`).join("");
+function showServices(type) {
+  $("#c-services").innerHTML = TYPES[type].services.map((s, i) => `<label><input type="checkbox" name="services" value="${i}" checked />${s}</label>`).join("");
+}
+function startClinic() {
+  if (busy) return;
+  const f = new FormData($("#clinicForm"));
+  const clinic = { name: String(f.get("name")).trim(), type: f.get("type"), services: f.getAll("services").map(Number), from: Number(f.get("from")), to: Number(f.get("to")) };
+  if (clinic.name.length < 2) return $("#c-name").focus();
+  chat = {
+    title: clinic.name,
+    note: "تجربة",
+    clinic,
+    sid: newSid(),
+    fresh: true,
+    log: [{ who: "out", text: `أهلاً وسهلاً بك في ${clinic.name}. كيف نساعدك؟` }],
+    suggest: ["شنو خدماتكم؟", "أريد موعد باچر", "آخذ علاج، تناسبني الجلسة؟"],
+  };
+  $("#l-biz").value ||= clinic.name;
+  render();
+  return true;
+}
+$("#c-types").innerHTML = Object.entries(TYPES).map(([k, t], i) => `<label><input type="radio" name="type" value="${k}"${i ? "" : " checked"} />${t.label}</label>`).join("");
+$("#c-types").addEventListener("change", (e) => showServices(e.target.value));
+$("#c-from").innerHTML = hourOptions(8, 17, 14);
+$("#c-to").innerHTML = hourOptions(18, 23, 21);
+showServices("beauty");
+$("#clinicForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (startClinic() && matchMedia("(max-width: 800px)").matches) $("#demo").scrollIntoView({ block: "center" });
+});
 render();
+
+// رابط شخصي لكل عيادة: ‎/?clinic=اسم العيادة&type=beauty|dental|medical
+{
+  const q = new URLSearchParams(location.search);
+  const name = (q.get("clinic") || "").trim().slice(0, 40);
+  if (name.length > 1) {
+    const type = TYPES[q.get("type")] ? q.get("type") : "beauty";
+    $("#c-name").value = name;
+    $(`#c-types [value="${type}"]`).checked = true;
+    showServices(type);
+    startClinic();
+  }
+}
+
+// الـ 3D يتحمل بعد ما تظهر الصفحة، وبس إذا الجهاز مناسب والحركة شغالة
+{
+  const root = document.documentElement;
+  const go = () => {
+    if (root.dataset.d3 || root.dataset.motion !== "on" || navigator.connection?.saveData || !window.WebGL2RenderingContext) return;
+    root.dataset.d3 = "loading";
+    if (window.shtamurScene) return window.shtamurScene();
+    const s = document.createElement("script");
+    s.src = "scene.js";
+    s.onerror = () => (root.dataset.d3 = "off");
+    document.body.append(s);
+  };
+  const later = () => (window.requestIdleCallback ? requestIdleCallback(go, { timeout: 1200 }) : setTimeout(go, 300));
+  document.readyState === "complete" ? later() : addEventListener("load", later);
+  new MutationObserver(go).observe(root, { attributes: true, attributeFilter: ["data-motion"] });
+}
 
 $("#leadForm").addEventListener("submit", async (e) => {
   e.preventDefault();

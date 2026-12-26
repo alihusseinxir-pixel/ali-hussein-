@@ -25,3 +25,16 @@ test("الموقع للعيادات والمراكز بس: بدون أسعار �
   const text = fs.readFileSync("public/site/index.html", "utf8").replace(/<[^>]+>/g, " ");
   assert.doesNotMatch(text, /محل|زبون|دينار|\d{2,3},000/);
 });
+
+test("خيارات عيادة الزائر بالموقع نفسها على السيرفر", async () => {
+  const { cleanClinic } = await import("../src/guest.js");
+  const js = fs.readFileSync("public/site/site.js", "utf8");
+  for (const [type, all] of Object.entries({ beauty: 4, dental: 4, medical: 4 })) {
+    const c = cleanClinic({ name: "عيادة", type });
+    assert.equal(c.services.length, all);
+    assert.ok(js.includes(JSON.stringify(c.services).replaceAll('","', '", "')), type);
+  }
+  assert.equal(cleanClinic({ name: "x".repeat(90) }).name.length, 40);
+  assert.equal(cleanClinic({ name: "عيادة", from: 99, to: "9" }).from, 14);
+});
+
