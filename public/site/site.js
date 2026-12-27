@@ -32,18 +32,28 @@
     const clips = [...story.querySelectorAll(".clip video")].map((v) => ({ v, li: v.closest("li"), seen: false, ready: false, played: false }));
     let started = false;
 
+    // المتصفح منع الفيديو (الآيفون بوضع توفير الطاقة): صورة بداية المشهد تتحول بنعومة لصورة نهايته
+    function stills(c) {
+      if (!c.imgs) {
+        c.imgs = [c.v.getAttribute("poster"), c.v.dataset.end].map((src) => {
+          const img = new Image();
+          img.alt = "";
+          img.src = src;
+          return img;
+        });
+        c.v.pause();
+        c.v.replaceWith(...c.imgs);
+      }
+      setTimeout(() => c.imgs[1].classList.toggle("on", c.seen), 350);
+    }
+
     function play(c) {
       if (!on() || !tall.matches || !c.ready || !c.seen || c.played) return;
       c.played = true;
+      if (c.imgs) return stills(c);
       c.v.currentTime = 0;
-      c.v.play().catch((e) => {
-        if (e.name !== "NotAllowedError") return;
-        // المتصفح منع الفيديو (مثل وضع توفير الطاقة): نعرض صورة نهاية المشهد
-        const img = new Image();
-        img.alt = "";
-        img.src = c.v.dataset.end;
-        c.v.replaceWith(img);
-      });
+      c.v.play().catch((e) => { if (e.name === "NotAllowedError") stills(c); });
+      setTimeout(() => { if (c.seen && !c.imgs && c.v.currentTime === 0) stills(c); }, 1500);
     }
 
     const watch = new IntersectionObserver((entries) => {
@@ -51,7 +61,7 @@
         const c = clips.find((x) => x.li === e.target);
         c.seen = e.intersectionRatio >= 0.5;
         if (e.isIntersecting) play(c);
-        else { c.v.pause(); c.played = false; }
+        else { c.v.pause(); c.played = false; c.imgs?.[1].classList.remove("on"); }
       }
     }, { threshold: [0, 0.5] });
 

@@ -158,7 +158,10 @@ legend { font-weight: 600; font-size: 16px; padding: 0; margin-bottom: 8px; }
   [data-motion="on"] .acts h2 + p { margin-top: 8px; color: #e3e9ff; }
   [data-motion="on"] .acts :is(h2, p) { position: relative; z-index: 1; }
   [data-motion="on"] .clip { display: block; position: absolute; inset: 0; }
-  .clip :is(video, img) { width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; }
+  .clip :is(video, img) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; }
+  .clip img + img { opacity: 0; transition: opacity .9s; }
+  .clip img + img.on { opacity: 1; }
+  .clip video::-webkit-media-controls-start-playback-button { display: none !important; }
 }
 /* موبايل قصير، أو شريط المتصفح ماخذ من الشاشة */
 @media (max-aspect-ratio: 8/10) and (max-height: 740px) {

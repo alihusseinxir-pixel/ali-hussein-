@@ -339,7 +339,8 @@ app.post("/demo/lead", demoLimit, async (req, res) => {
 app.get("/admin", (req, res, next) => (req.originalUrl.split("?")[0] === "/admin" ? res.redirect("/admin/") : next()));
 app.use("/admin", adminAuth, express.static(path.resolve("public/admin")));
 app.use("/film", express.static(path.resolve("public/site/film"), { maxAge: "365d", immutable: true })); // أسماء ملفات المشهد تتغير ويا محتواها
-app.use("/", express.static(path.resolve("public/site")));
+// الصفحة وملفاتها تنسأل عنها كل مرة، حتى ما تبقى نسخة قديمة بموبايل الزائر بعد أي تحديث
+app.use("/", express.static(path.resolve("public/site"), { setHeaders: (res) => res.set("Cache-Control", "no-cache") }));
 
 await db.init();
 seedIfEmpty();

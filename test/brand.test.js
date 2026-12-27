@@ -32,3 +32,11 @@ test("ملفات مشهد العيادة موجودة، وأسماء الفيد�
     assert.ok(buf.indexOf("moov") > 0 && buf.indexOf("moov") < buf.indexOf("mdat"), f);
   }
 });
+
+test("روابط site.css و site.js بيها رقم نسختها الحالية", () => {
+  const html = fs.readFileSync("public/site/index.html", "utf8");
+  for (const f of ["site.css", "site.js"]) {
+    const v = createHash("sha256").update(fs.readFileSync(`public/site/${f}`)).digest("hex").slice(0, 8);
+    assert.ok(html.includes(`${f}?v=${v}`), `بدّل رقم ${f} بـ index.html إلى ${v}`);
+  }
+});
