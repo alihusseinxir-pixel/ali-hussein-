@@ -26,7 +26,7 @@
   let film, want = 0, raf = 0, turning = 0, turns = 0;
 
   const on = () => root.dataset.motion === "on";
-  const fit = () => (innerWidth / innerHeight < 0.9 ? "tall" : "wide");
+  const fit = () => (innerWidth / innerHeight <= 0.8 ? "tall" : "wide");
   const now = () => (film.live === film.back ? END - film.back.currentTime * 2 : film.ahead.currentTime);
 
   // رقم المشهد حسب التمرير: 0 الواجهة، 1 إلى 4 القصة

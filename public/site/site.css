@@ -81,9 +81,11 @@ tbody th { font-weight: 600; }
 }
 
 .film { position: relative; }
+/* المشهد يثبت داخل حدود الواجهة والقصة بس، وما ينزل فوق الأقسام اللي بعدها */
+.track { position: absolute; inset: 0; }
 #stage { display: none; }
 #stage video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 25% 45%; }
-#stage .tall video { object-position: 50% 80%; }
+#stage .tall video { object-position: 50% 20%; }
 /* الفيلم الجديد يظهر فوق القديم، والقديم يختفي بعده، حتى ما يبين فراغ */
 #stage div { position: absolute; inset: 0; opacity: 0; transition: opacity 0s .35s; }
 #stage .shown { opacity: 1; z-index: 1; transition: opacity .35s; }
@@ -97,10 +99,10 @@ legend { font-weight: 600; font-size: 16px; padding: 0; margin-bottom: 8px; }
 .picks label:has(:focus-visible) { outline: 3px solid var(--gold); outline-offset: 3px; }
 
 /* مشهد العيادة: يشتغل بعد ما تجهز الصور، وقبلها (وبالنسخة الثابتة) تبين الصورة الأولى وصورة الموعد */
-[data-motion="on"] #stage { display: block; position: sticky; top: 0; width: 100%; height: 100vh; height: 100svh; margin-bottom: -100vh; margin-bottom: -100svh; opacity: 0; transition: opacity .5s; }
+[data-motion="on"] #stage { display: block; position: sticky; top: 0; width: 100%; height: 100vh; height: 100svh; opacity: 0; transition: opacity .5s; }
 [data-d3="on"][data-motion="on"] #stage { opacity: 1; }
 .film > section { position: relative; }
-@media (max-aspect-ratio: 9/10) { .poster img { object-position: 50% 80%; } }
+@media (max-aspect-ratio: 8/10) { .poster img { object-position: 50% 20%; } }
 [data-d3="on"][data-motion="on"] .poster { visibility: hidden; transition: visibility 0s .5s; }
 [data-d3="on"][data-motion="on"] .shot { visibility: hidden; }
 [data-d3="on"][data-motion="on"] .hero { background: none; }
@@ -138,10 +140,52 @@ legend { font-weight: 600; font-size: 16px; padding: 0; margin-bottom: 8px; }
 @supports (animation-timeline: view()) {
   [data-motion="on"] .rows h3 { animation: from-right linear both; animation-timeline: view(); animation-range: entry 0% cover 30%; }
   [data-motion="on"] .rows p { animation: from-left linear both; animation-timeline: view(); animation-range: entry 0% cover 30%; }
+  @media (max-width: 1300px) { [data-motion="on"] .rows :is(h3, p) { animation-name: lift; } }
   [data-motion="on"] :is(.care h2, .care p, .trial .two > *) { animation: lift linear both; animation-timeline: view(); animation-range: entry 0% cover 32%; }
 }
 [data-motion="on"] .btn { transition: background .2s, transform .3s var(--ease); }
 [data-motion="on"] .btn:hover { transform: translateY(-3px); }
+
+/* شاشة طولية (موبايل وتابلت): الكتابة بالثلث الأعلى، والمشهد جواها */
+@media (max-aspect-ratio: 8/10) {
+  [data-d3="on"][data-motion="on"] .pin { padding-top: 9svh; }
+  [data-motion="on"] .acts h2 { font-size: clamp(30px, min(11.2vw, 5.4svh), 60px); }
+  [data-motion="on"] .acts h2 + p { margin-top: 8px; }
+}
+/* موبايل قصير، أو شريط المتصفح ماخذ من الشاشة */
+@media (max-aspect-ratio: 8/10) and (max-height: 740px) {
+  .nav { padding-block: 14px; }
+  .hero { padding-top: 78px; }
+  h1 { font-size: clamp(30px, 5.4svh, 40px); }
+  .lead { font-size: 17px; line-height: 1.6; margin: 8px 0 16px; }
+  .hero .btn { min-height: 52px; }
+  [data-d3="on"][data-motion="on"] .pin { padding-top: 7svh; }
+  [data-motion="on"] .acts h2 + p { font-size: 17px; line-height: 1.6; }
+}
+/* تابلت بالطول */
+@media (min-aspect-ratio: 62/100) and (max-aspect-ratio: 8/10) {
+  .poster img, #stage .tall video { object-position: 50% 68%; }
+  [data-d3="on"][data-motion="on"] .pin { padding-top: 6svh; }
+}
+/* موبايل بالعرض */
+@media (min-aspect-ratio: 13/10) and (max-height: 500px) {
+  .nav { padding-block: 10px; }
+  .hero { min-height: 100svh; padding-block: 64px 16px; align-items: center; }
+  .hero .wrap > div { max-width: 46vw; }
+  h1, [data-motion="on"] .acts h2 { font-size: 34px; }
+  .lead { font-size: 17px; line-height: 1.6; margin: 8px 0 14px; }
+  .btn.gold { min-height: 48px; }
+  [data-motion="on"] .acts { max-width: 34vw; }
+  [data-d3="on"][data-motion="on"] .acts p { font-size: 17px; line-height: 1.6; white-space: normal; }
+}
+/* نافذة قريبة من المربع: المشهد يسار والكتابة يمين بنص الشاشة */
+@media (min-aspect-ratio: 8/10) and (max-aspect-ratio: 13/10) {
+  .poster img, #stage .wide video { object-position: 42% 45%; }
+  .hero .wrap > div { max-width: 46vw; }
+  [data-motion="on"] .acts { max-width: 32vw; }
+  h1, [data-motion="on"] .acts h2 { font-size: clamp(26px, 5vw, 56px); }
+  .lead, [data-d3="on"][data-motion="on"] .acts p { font-size: clamp(16px, 2vw, 21px); white-space: normal; }
+}
 @keyframes up { from { transform: translateY(125%); } }
 @keyframes soft { from { opacity: 0; transform: translateY(22px); } }
 @keyframes from-right { from { transform: translateX(min(12vw, 140px)); } to { transform: none; } }
