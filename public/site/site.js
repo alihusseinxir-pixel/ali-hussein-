@@ -11,21 +11,23 @@
   label();
 }
 
-// مشهد العيادة: فيلم مصيّر مسبقاً (web/render) بـ 60 إطار بالثانية. التمرير يختار المشهد، والفيديو يمشي إله بسرعته الطبيعية ويوقف عنده
-// ملفين لكل قياس: واحد للأمام وواحد معكوس للرجوع، لأن المتصفحات ما تشغل الفيديو بالعكس بسلاسة
+// مشهد العيادة: فيلم مصيّر مسبقاً (web/render) بـ 60 إطار بالثانية. التمرير يختار المشهد، والفيديو يمشي إله ويوقف عنده
+// ملفين لكل قياس: للأمام، ومعكوس للرجوع بضعف السرعة (المتصفحات ما تشغل الفيديو بالعكس)
+// كل ملف ينزل كامل قبل ما يشتغل، حتى ما يوقف بنص الحركة ينتظر الإنترنت
 {
-  const FILES = { wide: ["film/wide-a-2e3f1eae.mp4", "film/wide-b-3d2cc7f3.mp4"], tall: ["film/tall-a-125cadb5.mp4", "film/tall-b-910a954e.mp4"] };
+  const FILES = { wide: ["film/wide-a-47f4c931.mp4", "film/wide-b-d0da45d2.mp4"], tall: ["film/tall-a-6b64e298.mp4", "film/tall-b-ae5cfe9c.mp4"] };
   const STOPS = [0.1, 2.917, 6.417, 9.317, 12.717]; // ثانية التوقف: الواجهة ثم المشاهد الأربعة. كل وقفة بنص 0.2 ثانية ثابتة
-  const FRAME = 1 / 60;
+  const END = 768 / 60;
   const root = document.documentElement;
+  const stage = document.querySelector("#stage");
   const hero = document.querySelector(".hero");
   const story = document.querySelector("#story");
-  const [ahead, back] = document.querySelectorAll("#stage video");
-  let set, live = ahead, want = 0, raf = 0, turning = 0, turns = 0;
+  const films = {}; // فيلم لكل قياس: { name, box, ahead, back, live }
+  let film, want = 0, raf = 0, turning = 0, turns = 0;
 
   const on = () => root.dataset.motion === "on";
-  const last = () => ahead.duration - FRAME;
-  const now = () => (live === back ? last() - back.currentTime : ahead.currentTime);
+  const fit = () => (innerWidth / innerHeight < 0.9 ? "tall" : "wide");
+  const now = () => (film.live === film.back ? END - film.back.currentTime * 2 : film.ahead.currentTime);
 
   // رقم المشهد حسب التمرير: 0 الواجهة، 1 إلى 4 القصة
   const scene = () => {
@@ -37,58 +39,101 @@
   function words() {
     const early = story.getBoundingClientRect().top > innerHeight * 0.12;
     // على الموبايل اللوجو يمر من مكان الكتابة ببداية المشهد الرابع، فتنتظره
-    const passing = set === "tall" && want === 4 && live === ahead && !ahead.paused && now() < STOPS[4] - 1.7;
-    const step = String(!on() ? 4 : early || passing ? 0 : Math.max(1, scene()));
+    const passing = film?.name === "tall" && want === 4 && film.live === film.ahead && !film.ahead.paused && now() < STOPS[4] - 1.7;
+    // فيلم القياس الجديد بعده ينزل: الكتابة تنتظره حتى ما تجي فوق صورة قياس ثاني
+    const swapping = film && film.name !== fit();
+    const step = String(!on() ? 4 : early || passing || swapping ? 0 : Math.max(1, scene()));
     if (story.dataset.step !== step) story.dataset.step = step;
   }
 
-  // المتصفح منع التشغيل (مثل وضع توفير الطاقة) أو ملف الرجوع ما نزل: ننتقل للمشهد مباشرة
-  function jump() {
-    turning = 0;
-    live = ahead;
-    show();
-    ahead.currentTime = STOPS[want];
+  const once = (v, name) => new Promise((ok, no) => {
+    v.addEventListener(name, ok, { once: true });
+    v.addEventListener("error", no, { once: true });
+  });
+
+  // ينزل الملف كامل ويجهزه للعرض
+  async function load(v, src) {
+    const res = await fetch(src);
+    if (!res.ok) throw new Error(src);
+    const ready = once(v, "loadeddata");
+    v.src = URL.createObjectURL(await res.blob());
+    // الآيفون ما يجهز الفيديو إلا إذا انطلب تشغيله، فنشغله لحظة ونوقفه
+    v.play().then(() => v.pause()).catch(() => {});
+    await ready;
+    v.pause();
   }
-  const play = (v) => v.play().catch((e) => { if (e.name === "NotAllowedError") jump(); });
-  // الآيفون ما ينزل الفيديو إلا إذا انطلب تشغيله، فنشغله لحظة ونوقفه
-  function load(v, src) {
-    v.src = src;
-    v.load();
-    v.play().then(() => { if (v !== live || !raf) v.pause(); }).catch(() => {});
-  }
-  function show() {
-    ahead.style.opacity = live === ahead ? 1 : 0;
-    back.style.opacity = live === back ? 1 : 0;
+  async function seek(v, t) {
+    const done = once(v, "seeked");
+    v.currentTime = t;
+    await done;
   }
 
+  function make(name) {
+    const box = document.createElement("div");
+    box.className = name;
+    const [ahead, back] = [0, 1].map(() => {
+      const v = document.createElement("video");
+      v.muted = v.playsInline = true;
+      v.setAttribute("muted", "");
+      v.setAttribute("playsinline", "");
+      v.preload = "auto";
+      v.tabIndex = -1;
+      box.append(v);
+      return v;
+    });
+    stage.append(box);
+    const f = (films[name] = { name, box, ahead, back, live: ahead, canBack: false });
+    f.ready = load(ahead, FILES[name][0]);
+    f.ready
+      .then(() => load(back, FILES[name][1]))
+      .then(() => {
+        f.canBack = true;
+        // على الكمبيوتر النافذة ممكن تتصغر لقياس الموبايل، فنجهز فيلمه مسبقاً حتى التبديل يصير فوراً
+        if (name === "wide" && !films.tall && matchMedia("(pointer: fine)").matches && !navigator.connection?.saveData) make("tall");
+      })
+      .catch(() => {});
+    f.ready.catch(() => { box.remove(); delete films[name]; });
+    return f;
+  }
+
+  function face(f, v) {
+    f.live = v;
+    f.ahead.style.opacity = v === f.ahead ? 1 : 0;
+    f.back.style.opacity = v === f.back ? 1 : 0;
+  }
+
+  // ننتقل للمشهد مباشرة: إذا المتصفح منع التشغيل (مثل وضع توفير الطاقة) أو ملف الرجوع بعده ما نزل
+  function jump() {
+    turning = 0;
+    film.live.pause();
+    face(film, film.ahead);
+    film.ahead.currentTime = STOPS[want];
+  }
+  const play = (v) => v.play().catch((e) => { if (e.name === "NotAllowedError") jump(); });
+
   // تبديل الاتجاه: نجهز نفس الإطار بالفيديو الثاني، وبعد ما يظهر نبدل
-  function turn(to) {
-    const id = (turning = ++turns), t = now();
-    live.pause();
-    if (to === back && !back.src) load(back, FILES[set][1]);
-    const go = () => {
-      to.currentTime = Math.max(0, to === back ? last() - t : t);
-      to.addEventListener("seeked", () => {
-        if (id !== turning) return;
-        live = to;
-        turning = 0;
-        show();
-        run();
-      }, { once: true });
-    };
-    to.readyState >= 1 ? go() : to.addEventListener("loadedmetadata", go, { once: true });
+  async function turn(to) {
+    const f = film, id = (turning = ++turns), t = now();
+    f.live.pause();
+    if (to === f.back && !f.canBack) return jump();
+    await seek(to, Math.max(0, to === f.back ? (END - t) / 2 : t)).catch(() => {});
+    if (id !== turning || f !== film) return;
+    turning = 0;
+    face(f, to);
+    run();
   }
 
   function run() {
     raf = 0;
-    if (!on() || !set || ahead.readyState < 1 || turning) return;
+    if (!on() || !film || turning) return;
+    const { live, ahead, back } = film;
     const t = now(), gap = STOPS[want] - t;
     if (Math.abs(gap) < 0.05 || (!live.paused && (live === ahead ? gap < 0 && gap > -0.12 : gap > 0 && gap < 0.12))) { live.pause(); return words(); }
     const dir = gap > 0 ? ahead : back;
-    if (dir !== live) return turn(dir);
-    // إذا الزائر سبق الفيلم بأكثر من مشهد نسرّع حتى نلحقه. السرعات أعداد صحيحة حتى تنحذف الإطارات بانتظام والحركة تبقى ناعمة
-    const between = STOPS.filter((s) => (s - t) * gap > 0.1 && Math.abs(s - t) < Math.abs(gap) - 0.1).length;
-    const rate = between ? 3 : live === back ? 2 : 1;
+    if (dir !== live) return void turn(dir);
+    // إذا الزائر سبق الفيلم بأكثر من مشهد نضاعف السرعة حتى نلحقه. عدد صحيح حتى تنحذف الإطارات بانتظام
+    const between = STOPS.some((s) => (s - t) * gap > 0.1 && Math.abs(s - t) < Math.abs(gap) - 0.1);
+    const rate = between ? 2 : 1;
     if (live.playbackRate !== rate) live.playbackRate = rate;
     if (live.paused) play(live);
     words();
@@ -103,32 +148,34 @@
     if (!raf) run();
   }
 
-  function start() {
+  // يختار فيلم القياس الحالي. الفيلم القديم يبقى ظاهر لحد ما الجديد يجهز على نفس المشهد
+  async function start() {
     words();
-    if (!on()) { ahead.pause(); back.pause(); return; }
-    const fit = innerWidth / innerHeight < 0.9 ? "tall" : "wide";
-    if (fit !== set) {
-      set = fit;
-      turning = 0;
-      live = ahead;
-      back.removeAttribute("src");
-      back.load();
-      load(ahead, FILES[set][0]);
-      show();
-    }
+    if (!on()) { film?.live.pause(); return; }
+    want = scene();
+    const name = fit();
+    if (film?.name === name) { if (!raf) run(); return; }
+    const next = films[name] || make(name);
+    try {
+      await next.ready;
+      next.live.pause();
+      face(next, next.ahead);
+      await seek(next.ahead, STOPS[want]);
+    } catch { return; }
+    if (!on() || fit() !== name || film === next) return;
+    film?.live.pause();
+    turning = 0;
+    film = next;
+    words();
+    for (const f of Object.values(films)) f.box.classList.toggle("shown", f === next);
+    root.dataset.d3 = "on";
     want = scene();
     if (!raf) run();
   }
 
-  ahead.addEventListener("loadeddata", () => {
-    ahead.currentTime = STOPS[(want = scene())];
-    ahead.addEventListener("seeked", () => { root.dataset.d3 = "on"; run(); }, { once: true });
-  });
-  ahead.addEventListener("canplaythrough", () => { if (!back.src) load(back, FILES[set][1]); });
-  back.addEventListener("error", () => { if (turning) jump(); });
-  let queued = false;
+  let queued = false, resized;
   addEventListener("scroll", () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; update(); }); } }, { passive: true });
-  addEventListener("resize", start);
+  addEventListener("resize", () => { clearTimeout(resized); resized = setTimeout(start, 120); });
   new MutationObserver(start).observe(root, { attributes: true, attributeFilter: ["data-motion"] });
   start();
 }
