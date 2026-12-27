@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { createHash } from "node:crypto";
 import { rebrandSales, SALES_TENANT } from "../src/seed.js";
 
 test("محل المبيعات القديم يتبدل اسمه، وتعديلات اللوحة تبقى", () => {
@@ -19,17 +20,14 @@ test("الموقع للعيادات والمراكز بس: بدون أسعار �
   assert.doesNotMatch(text, /محل|زبون|دينار|\d{2,3},000/);
 });
 
-test("ملفات مشهد العيادة موجودة وفهرسها مطابق", () => {
+test("فيديوهات مشهد العيادة موجودة وأسماؤها مطابقة لمحتواها", () => {
   const js = fs.readFileSync("public/site/site.js", "utf8");
-  const files = [...js.matchAll(/"(film\/(?:wide|tall)-\w+\.bin)"/g)].map((m) => m[1]);
-  assert.equal(files.length, 2);
+  const files = [...js.matchAll(/"(film\/(?:wide|tall)-[ab]-\w+\.mp4)"/g)].map((m) => m[1]);
+  assert.equal(files.length, 4);
   for (const f of files) {
     const buf = fs.readFileSync(`public/site/${f}`);
-    const head = buf.readUInt32LE(0);
-    const { times, order, sizes } = JSON.parse(buf.subarray(4, 4 + head));
-    assert.ok(times[0] === 0 && times.at(-1) === 5 && times.every((t, i) => !i || t > times[i - 1]), f);
-    assert.deepEqual([...order].sort((a, b) => a - b), times.map((_, i) => i));
-    assert.equal(4 + head + sizes.reduce((a, b) => a + b, 0), buf.length);
-    assert.equal(buf.subarray(4 + head + 8, 4 + head + 12).toString(), "WEBP");
+    // الاسم من المحتوى لأن المتصفح يحفظ الملف سنة، والفهرس (moov) بالبداية حتى يشتغل قبل ما يكمل التنزيل
+    assert.ok(f.includes(createHash("sha256").update(buf).digest("hex").slice(0, 8)), f);
+    assert.ok(buf.indexOf("moov") > 0 && buf.indexOf("moov") < buf.indexOf("mdat"), f);
   }
 });
