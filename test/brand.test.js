@@ -20,12 +20,13 @@ test("الموقع للعيادات والمراكز بس: بدون أسعار �
   assert.doesNotMatch(text, /محل|زبون|دينار|\d{2,3},000/);
 });
 
-test("فيديوهات مشهد العيادة موجودة وأسماؤها مطابقة لمحتواها", () => {
-  const js = fs.readFileSync("public/site/site.js", "utf8");
-  const files = [...js.matchAll(/"(film\/(?:wide|tall)-[ab]-\w+\.mp4)"/g)].map((m) => m[1]);
-  assert.equal(files.length, 4);
+test("ملفات مشهد العيادة موجودة، وأسماء الفيديوهات مطابقة لمحتواها", () => {
+  const page = fs.readFileSync("public/site/site.js", "utf8") + fs.readFileSync("public/site/index.html", "utf8");
+  const files = [...new Set([...page.matchAll(/film\/[\w-]+\.(?:mp4|webp)/g)].map((m) => m[0]))];
+  assert.equal(files.filter((f) => f.endsWith(".mp4")).length, 6);
   for (const f of files) {
     const buf = fs.readFileSync(`public/site/${f}`);
+    if (!f.endsWith(".mp4")) continue;
     // الاسم من المحتوى لأن المتصفح يحفظ الملف سنة، والفهرس (moov) بالبداية حتى يشتغل قبل ما يكمل التنزيل
     assert.ok(f.includes(createHash("sha256").update(buf).digest("hex").slice(0, 8)), f);
     assert.ok(buf.indexOf("moov") > 0 && buf.indexOf("moov") < buf.indexOf("mdat"), f);
