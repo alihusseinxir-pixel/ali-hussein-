@@ -601,16 +601,20 @@ function applyHandoff(conversation, reason, urgency) {
 export async function generateFollowup({ tenant, conversation }) {
   const history = db.listMessages(conversation.id, HISTORY_LIMIT).filter((m) => m.role !== "note");
   if (!aiEnabled()) {
+    if (tenant.booking?.enabled && conversation.stage !== "quoted") return "هلا بيك مرة ثانية 🌹 بعدك تحب نحددلك موعد؟";
     return `هلا بيك مرة ثانية 🌹 بعدك تريد الطلب؟ (${conversation.cart?.text?.split("\n").at(-1) || ""}) إذا تحب أسجله هسه گلي.`;
   }
   const transcript = history.map((m) => `${m.role === "customer" ? "الزبون" : "المحل"}: ${m.text}`).join("\n");
+  const clinic = tenant.booking?.enabled && conversation.stage !== "quoted";
   const response = await createMessage({
     max_tokens: 2000,
     system: systemBlocks(tenant, conversation),
     messages: [
       {
         role: "user",
-        content: `هاي محادثة زبون شاف سعر طلب وبعده ما أكد:\n\n${transcript}\n\nاكتب رسالة متابعة وحدة قصيرة (جملة أو جملتين) باللهجة العراقية للزبون: لطيفة، بدون ضغط، تذكره بطلبه أو بأهم شي اهتم بيه، وتنتهي بسؤال سهل يخليه يأكد. لا تخترع خصم أو عرض مو مكتوب. اكتب نص الرسالة بس.`,
+        content: clinic
+          ? `هاي محادثة مراجع سأل عن خدمة وما حجز:\n\n${transcript}\n\nاكتب رسالة متابعة وحدة قصيرة (جملة أو جملتين) باللهجة العراقية: لطيفة، بدون ضغط، تذكر الخدمة اللي سأل عنها، وتقترح وقت فارغ واحد وتسأله إذا يناسبه. بدون نصيحة طبية، وبدون خصم أو عرض مو مكتوب. إذا گال ما يريد أو طلب ما نراسله، لا تكتب أي شي. اكتب نص الرسالة بس.`
+          : `هاي محادثة زبون شاف سعر طلب وبعده ما أكد:\n\n${transcript}\n\nاكتب رسالة متابعة وحدة قصيرة (جملة أو جملتين) باللهجة العراقية للزبون: لطيفة، بدون ضغط، تذكره بطلبه أو بأهم شي اهتم بيه، وتنتهي بسؤال سهل يخليه يأكد. لا تخترع خصم أو عرض مو مكتوب. اكتب نص الرسالة بس.`,
       },
     ],
   });

@@ -1,27 +1,22 @@
 // لوحة العيادة. /admin/clinic للعيادة الحقيقية (بكلمة سر)، و /try/clinic/panel للتجربة ببيانات وهمية.
-{
+import { DAYS, KINDS, add, wd, gap, mins, hhmm, clock, range as rangeOf, on as onDay, free as freeOf, personKey, nextDay, opportunities, report, suggestDays } from "/panel/sales.js";
+
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const DEMO = location.pathname.startsWith("/try/");
-const DAYS = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
 const MONTHS = ["كانون الثاني", "شباط", "آذار", "نيسان", "أيار", "حزيران", "تموز", "آب", "أيلول", "تشرين الأول", "تشرين الثاني", "كانون الأول"];
 const STATUS = { confirmed: "مؤكد", done: "حضر", no_show: "ما حضر", cancelled: "ملغي" };
 const SOURCE = { whatsapp: "واتساب", instagram: "انستغرام", messenger: "فيسبوك", facebook: "فيسبوك", tiktok: "تيك توك", website: "الموقع", manual: "الاستقبال", demo: "تجربتك", simulator: "تجربة" };
 const ICONS = {
   today: "M4 11l8-7 8 7v9h-5v-6H9v6H4z", calendar: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4", patients: "M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5",
-  talks: "M4 5h16v11H10l-5 4v-4H4z", services: "M5 7h14M5 12h14M5 17h9",
+  talks: "M4 5h16v11H10l-5 4v-4H4z", sales: "M4 20h16M6 16l4-5 4 3 5-8M15 6h4v4", services: "M5 7h14M5 12h14M5 17h9",
 };
-const VIEWS = { today: "اليوم", calendar: "التقويم", patients: "المراجعين", talks: "المحادثات", services: "الخدمات" };
+const VIEWS = { today: "اليوم", calendar: "التقويم", sales: "المبيعات", patients: "المراجعين", talks: "المحادثات", services: "الخدمات" };
 
 // ---------- تواريخ: كلها نصوص YYYY-MM-DD بتوقيت العيادة ----------
-const D = (d) => new Date(`${d}T12:00:00Z`);
-const add = (d, n) => new Date(+D(d) + n * 864e5).toISOString().slice(0, 10);
-const wd = (d) => D(d).getUTCDay();
 const long = (d) => `${DAYS[wd(d)]} ${+d.slice(8)} ${MONTHS[+d.slice(5, 7) - 1]}`;
 const weekStart = (d) => add(d, -((wd(d) + 1) % 7)); // الأسبوع يبدي سبت
-const mins = (t) => +t.slice(0, 2) * 60 + +t.slice(3);
-const hhmm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
-const clock = (t) => { const h = +t.slice(0, 2); return `${h % 12 || 12}:${t.slice(3)} ${h < 12 ? "ص" : "م"}`; };
+const shiftMonth = (d, n) => { const x = new Date(`${d.slice(0, 7)}-15T12:00:00Z`); x.setUTCMonth(x.getUTCMonth() + n); return x.toISOString().slice(0, 7); };
 const money = (n) => (n ? `${Number(n).toLocaleString("en-US")} د.ع` : "");
 const stamp = (iso) => new Date(iso).toLocaleString("ar-IQ-u-nu-latn", { day: "numeric", month: "long", hour: "numeric", minute: "2-digit", timeZone: "Asia/Baghdad" });
 
@@ -32,9 +27,10 @@ if (DEMO) {
   sids = store.get("try_clinic_sids", []);
   if (!sids.length) { sids = [Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => b.toString(36).padStart(2, "0")).join("")]; store.set("try_clinic_sids", sids); }
 }
-let data, tenants = [], tenantId = new URLSearchParams(location.search).get("t") || store.get("clinic_id", "");
+let data, chances = [], tenants = [], tenantId = new URLSearchParams(location.search).get("t") || store.get("clinic_id", "");
 const edits = new Map(); // تعديلات البيانات الوهمية تبقى بالصفحة بس
-const state = { view: "today", cal: innerWidth < 800 ? "day" : "week", date: "", talk: "", q: "" };
+const state = { view: "today", cal: innerWidth < 800 ? "day" : "week", date: "", talk: "", q: "", sales: "chances", kind: "", month: "" };
+const local = { contacts: [], recall: null, reviewLink: null }; // التجربة: يبقى بالصفحة بس
 
 async function call(url, method = "GET", body) {
   const r = await fetch(url, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body && JSON.stringify(body) });
@@ -49,7 +45,9 @@ async function load() {
   const d = await call(url());
   for (const list of [d.appointments, d.conversations]) for (const x of list) if (edits.has(x.id)) Object.assign(x, edits.get(x.id));
   d.appointments.sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+  if (DEMO) d.sales = { recall: local.recall || d.sales.recall, reviewLink: local.reviewLink ?? d.sales.reviewLink, contacts: [...d.sales.contacts, ...local.contacts] };
   data = d;
+  chances = opportunities(d);
   state.date ||= d.now.date;
 }
 async function change(a, patch) {
@@ -58,30 +56,13 @@ async function change(a, patch) {
   edits.set(a.id, { ...edits.get(a.id), ...patch });
 }
 const mine = (a) => DEMO && !a.sample;
-const live = (a) => a.status !== "cancelled";
-const on = (date) => data.appointments.filter((a) => a.date === date && live(a));
-function range(date) {
-  const r = data.booking.days[wd(date)];
-  if (!r) return null;
-  const s = mins(r[0]); let e = mins(r[1]);
-  return [s, e <= s ? 1440 : e];
-}
-/** أوقات الموظف: كل وقت ضمن الدوام بعده بيه مكان */
-function free(date, self) {
-  const r = range(date), step = data.booking.slotMinutes, out = [];
-  if (!r || date < data.now.date) return out;
-  for (let m = r[0]; m + step <= r[1]; m += step) {
-    const t = hhmm(m);
-    if (date === data.now.date && m + step <= mins(data.now.time)) continue;
-    if (on(date).filter((a) => a.time === t && a.id !== self?.id).length < data.booking.capacity) out.push(t);
-  }
-  return out;
-}
-/** المراجع = رقم الموبايل، أو الاسم إذا ماكو رقم */
+const on = (date) => onDay(data, date);
+const range = (date) => rangeOf(data, date);
+const free = (date, self) => freeOf(data, date, self);
 function patients() {
   const map = new Map();
   for (const a of data.appointments) {
-    const key = a.phone.replace(/\D/g, "").slice(-10) || a.name;
+    const key = personKey(a);
     const p = map.get(key) || map.set(key, { key, name: a.name, phone: a.phone, sample: a.sample, list: [] }).get(key);
     p.name = a.name || p.name;
     p.list.push(a);
@@ -105,7 +86,7 @@ const views = {
     return `<h1>${long(t)}</h1>
     <div class="nums"><div><strong>${list.length}</strong>مواعيد اليوم</div><div><strong>${next}</strong>بعدهم ما وصلوا</div><div><strong>${waiting().length}</strong>محادثات تنتظرك</div><div><strong>${list.filter((a) => a.status !== "no_show").reduce((s, a) => s + a.price, 0).toLocaleString("en-US")} <small>د.ع</small></strong>المتوقع اليوم</div></div>
     <div class="cols"><section><h2>المواعيد</h2>${list.map((a) => line(a)).join("") || `<p class="empty">${range(t) ? "ماكو مواعيد اليوم." : "اليوم عطلة."}</p>`}</section>
-    <section><h2>يحتاج ردك</h2>${waiting().map(talkLine).join("") || '<p class="empty">ماكو شي ينتظرك.</p>'}</section></div>`;
+    <section><h2>يحتاج ردك</h2>${waiting().map(talkLine).join("") || '<p class="empty">ماكو شي ينتظرك.</p>'}${chances.some((o) => o.value) ? `<a class="teaser" href="#sales"><span>فرص تنتظر رسالة</span><strong>${money(chances.reduce((n, o) => n + o.value, 0))}</strong></a>` : ""}</section></div>`;
   },
   calendar() {
     const d = state.date, w = weekStart(d), m = `${MONTHS[+d.slice(5, 7) - 1]} ${d.slice(0, 4)}`;
@@ -114,6 +95,10 @@ const views = {
     const body = state.cal === "month" ? month(d) : state.cal === "week" && small ? agenda(w) : grid(state.cal === "day" ? [d] : Array.from({ length: 7 }, (_, i) => add(w, i)));
     return `<div class="row between calbar"><div class="row"><button type="button" class="plain arrow" data-go="-1" aria-label="السابق">›</button><button type="button" class="plain arrow" data-go="1" aria-label="التالي">‹</button><button type="button" class="plain" data-go="0">اليوم</button><h1>${title}</h1></div>
     <div class="seg">${[["day", "يوم"], ["week", "أسبوع"], ["month", "شهر"]].map(([k, v]) => `<button type="button" data-cal="${k}" aria-pressed="${state.cal === k}">${v}</button>`).join("")}</div></div>${body}`;
+  },
+  sales() {
+    const tabs = `<div class="seg">${[["chances", "الفرص"], ["report", "التقرير"], ["setup", "الإعداد"]].map(([k, v]) => `<button type="button" data-sales="${k}" aria-pressed="${state.sales === k}">${v}</button>`).join("")}</div>`;
+    return `<div class="row between calbar"><h1>المبيعات</h1>${tabs}</div>${salesViews[state.sales]()}`;
   },
   patients() {
     return `<div class="row between"><h1>المراجعين</h1></div><p style="margin-top:14px"><input class="search" id="q" type="search" placeholder="دوّر بالاسم أو الرقم" aria-label="بحث" value="${esc(state.q)}" /></p><div id="plist">${patientTable()}</div>`;
@@ -130,6 +115,32 @@ const views = {
     return `<h1>الخدمات والأسعار</h1><div class="prices">${c.services.map((g) => `<section><h2>${esc(g.title)}</h2>${g.items.map((i) => `<p><span>${esc(i.name)}</span><b>${money(i.price)}</b></p>`).join("")}</section>`).join("") || '<p class="empty">ماكو خدمات مكتوبة بعد.</p>'}</div>
     <h1>الدوام</h1><div class="prices"><section>${[6, 0, 1, 2, 3, 4, 5].map((i) => `<p><span>${DAYS[i]}</span><b>${b.days[i] ? `${clock(b.days[i][0])} – ${clock(b.days[i][1])}` : "عطلة"}</b></p>`).join("")}</section>
     <section><p><span>مدة الموعد</span><b>${b.slotMinutes} دقيقة</b></p><p><span>مراجعين بنفس الوقت</span><b>${b.capacity}</b></p>${c.location ? `<p><span>العنوان</span><b>${esc(c.location)}</b></p>` : ""}</section></div>${DEMO ? "" : '<a class="link" href="/admin/">تعديل الخدمات والدوام</a>'}`;
+  },
+};
+const salesViews = {
+  chances() {
+    const total = chances.reduce((n, o) => n + o.value, 0), next = nextDay(data), empty = next ? freeOf(data, next, null, true).length : 0;
+    const kinds = Object.keys(KINDS).filter((k) => chances.some((o) => o.kind === k));
+    if (!kinds.includes(state.kind)) state.kind = "";
+    const list = chances.filter((o) => (state.kind ? o.kind === state.kind : o.kind !== "review"));
+    return `<div class="nums three"><div><strong>${total.toLocaleString("en-US")} <small>د.ع</small></strong>قيمة الفرص هسه</div><div><strong>${chances.filter((o) => o.kind !== "review").length}</strong>مراجعين ينتظرون رسالة</div><div><strong>${empty}</strong>${next ? `وقت فارغ ${gap(data.now.date, next) === 1 ? "باچر" : DAYS[wd(next)]}` : "أوقات فارغة"}</div></div>
+    ${data.sales.recall ? "" : '<p class="hint">حدد المدة بين الجلسات، حتى نذكرك بكل مراجع حان موعده. <button type="button" class="link" data-sales="setup">حددها هسه</button></p>'}
+    <div class="row chips"><button type="button" class="plain" data-kind="" aria-pressed="${!state.kind}">الكل</button>${kinds.map((k) => `<button type="button" class="plain" data-kind="${k}" aria-pressed="${state.kind === k}">${KINDS[k].label} ${chances.filter((o) => o.kind === k).length}</button>`).join("")}</div>
+    ${list.map((o) => `<button type="button" class="line chance" data-o="${esc(o.id)}"><span><b>${esc(o.name || "مراجع جديد")}</b><span>${esc(o.why)}</span></span><b>${money(o.value)}</b><span class="tag">رسالة جاهزة</span></button>`).join("") || '<p class="empty">ماكو فرص هسه. تظهر هنا وحدها.</p>'}`;
+  },
+  report() {
+    const m = (state.month ||= data.now.date.slice(0, 7)), r = report(data, m), top = r.services[0]?.[1] || 1;
+    return `<div class="row"><button type="button" class="plain arrow" data-month="-1" aria-label="الشهر السابق">›</button><button type="button" class="plain arrow" data-month="1" aria-label="الشهر التالي"${m >= data.now.date.slice(0, 7) ? " disabled" : ""}>‹</button><h2>${MONTHS[+m.slice(5) - 1]} ${m.slice(0, 4)}</h2></div>
+    <div class="nums three"><div><strong>${r.revenue.toLocaleString("en-US")} <small>د.ع</small></strong>دخل الزيارات (${r.visits})</div><div><strong>${r.auto.count}</strong>حجز جابه الرد الآلي<span>${money(r.auto.value)}</span></div><div><strong>${r.missed}%</strong>ما حضروا</div>
+    <div><strong>${r.night.count}</strong>حجز والعيادة مسدودة<span>${money(r.night.value)}</span></div><div><strong>${r.back.count}</strong>رجعوا بعد رسالتك<span>${money(r.back.value)}</span></div></div>
+    <h2>أكثر الخدمات دخلاً</h2>${r.services.map(([n, v]) => `<div class="bar"><span>${esc(n)}</span><i><b style="width:${(v / top) * 100}%"></b></i><strong>${money(v)}</strong></div>`).join("") || '<p class="empty">ماكو زيارات مكتملة بهذا الشهر.</p>'}
+    <p class="muted" style="margin-top:20px">المبالغ محسوبة من أسعار الخدمات بالقائمة.</p>`;
+  },
+  setup() {
+    const saved = data.sales.recall;
+    return `<form id="setup"><h2>كل كم يوم يرجع المراجع؟</h2><p class="muted">${saved ? "اترك الخانة فارغة إذا الخدمة ما بيها جلسة ثانية." : "هاي أرقام مقترحة. راجعها ويا الطبيب، وبعدها احفظ."}</p>
+    <div class="prices">${data.clinic.services.map((g) => `<section><h2>${esc(g.title)}</h2>${g.items.map((i) => `<label class="days"><span>${esc(i.name)}</span><input type="number" min="0" max="730" inputmode="numeric" name="${esc(i.name)}" value="${(saved ? saved[i.name] : suggestDays(i.name)) || ""}" /> يوم</label>`).join("")}</section>`).join("")}</div>
+    <label class="wide"><h2>رابط التقييم على كوكل</h2><input type="url" id="reviewLink" dir="ltr" placeholder="https://" value="${esc(data.sales.reviewLink)}" /></label><p class="err" role="alert"></p><button class="btn">حفظ</button></form>`;
   },
 };
 function patientTable() {
@@ -207,6 +218,21 @@ function showAppointment(id) {
   ${talk ? `<button type="button" class="link" data-c="${esc(talk.id)}" style="align-self:flex-start">افتح المحادثة</button>` : ""}<p class="err" role="alert"></p>
   ${others.length ? `<section><h2>مواعيده الثانية</h2>${others.map((x) => line(x, true)).join("")}</section>` : ""}`);
 }
+function showChance(id) {
+  const o = (current = chances.find((x) => x.id === id));
+  if (!o) return;
+  const wa = o.phone.replace(/\D/g, "").replace(/^0/, "964");
+  const talk = o.conversationId && data.conversations.find((c) => c.id === o.conversationId);
+  sheet(o.name || "مراجع جديد", `<div><span class="tag">${KINDS[o.kind].label}</span></div>
+  <dl><div><dt>السبب</dt><dd>${esc(o.why)}</dd></div>${o.value ? `<div><dt>القيمة</dt><dd>${money(o.value)}</dd></div>` : ""}${o.phone ? `<div><dt>الموبايل</dt><dd><bdi dir="ltr">${esc(o.phone)}</bdi></dd></div>` : ""}</dl>
+  <label>الرسالة<textarea id="msg" rows="5" maxlength="500">${esc(o.text)}</textarea></label>
+  <div class="row">${talk && o.canReply ? '<button type="button" class="btn" data-send="talk">أرسل بالمحادثة</button>' : wa ? `<button type="button" class="btn" data-send="wa" data-wa="${wa}">افتح بالواتساب</button>` : ""}<button type="button" class="plain" data-send="copy">نسخ الرسالة</button>${o.kind === "review" ? "" : '<button type="button" class="plain" data-book>احجز له</button>'}</div>
+  <p class="err" role="alert"></p><div class="row between"><button type="button" class="link" data-mark="${o.kind}">راسلته، شيله من القائمة</button><button type="button" class="link danger" data-mark="stop">لا تراسله أبداً</button></div>`);
+}
+async function mark(o, kind) {
+  if (DEMO) local.contacts.push({ key: o.key, kind, at: new Date().toISOString() });
+  else await send("/sales", "POST", { contact: { key: o.key, kind } });
+}
 function showPatient(key) {
   const p = patients().find((x) => x.key === key);
   sheet(p.name || "بدون اسم", `<dl><div><dt>الموبايل</dt><dd>${phoneHtml(p.phone, p.sample)}</dd></div><div><dt>الزيارات</dt><dd>${p.visits}${p.missed ? `، وما حضر ${p.missed}` : ""}</dd></div>${p.paid ? `<div><dt>المجموع</dt><dd>${money(p.paid)}</dd></div>` : ""}${p.next ? `<div><dt>الموعد الجاي</dt><dd>${long(p.next.date)}، ${clock(p.next.time)}</dd></div>` : ""}</dl>
@@ -217,12 +243,12 @@ function times(date, self, pick) {
   return list.length ? list.map((t) => `<option value="${t}"${t === pick ? " selected" : ""}>${clock(t)}</option>`).join("") : '<option value="">ماكو وقت فارغ</option>';
 }
 /** self = موعد نأجله، وإلا موعد جديد */
-function showForm({ date, time, name = "", phone = "", self }) {
+function showForm({ date, time, name = "", phone = "", service = "", self }) {
   date ||= data.now.date;
   for (let i = 0; !free(date, self).length && i < 14 && !time; i++) date = add(date, 1);
   current = self;
   sheet(self ? `تأجيل موعد ${self.name}` : "موعد جديد", `<form id="apt">${self ? "" : `<label>اسم المراجع<input name="name" id="fName" required maxlength="80" value="${esc(name)}" autocomplete="off" /></label><label>الموبايل<input name="phone" id="fPhone" dir="ltr" inputmode="tel" maxlength="20" value="${esc(phone)}" autocomplete="off" /></label>
-  <label>الخدمة<select name="service" id="fService">${data.clinic.services.map((g) => `<optgroup label="${esc(g.title)}">${g.items.map((i) => `<option value="${esc(i.name)}">${esc(i.name)} · ${money(i.price)}</option>`).join("")}</optgroup>`).join("")}<option value="موعد">غيرها</option></select></label>`}
+  <label>الخدمة<select name="service" id="fService">${data.clinic.services.map((g) => `<optgroup label="${esc(g.title)}">${g.items.map((i) => `<option value="${esc(i.name)}"${i.name === service ? " selected" : ""}>${esc(i.name)} · ${money(i.price)}</option>`).join("")}</optgroup>`).join("")}<option value="موعد">غيرها</option></select></label>`}
   <div class="two"><label>اليوم<input type="date" name="date" id="fDate" required min="${data.now.date}" value="${date}" /></label><label>الوقت<select name="time" id="fTime" required>${times(date, self, time)}</select></label></div>
   ${self ? '<p class="muted">التأجيل يتغير باللوحة بس. خبّر المراجع بالوقت الجديد.</p>' : '<label>ملاحظات<textarea name="notes" id="fNotes" rows="2" maxlength="500"></textarea></label>'}
   <p class="err" role="alert"></p><button class="btn">${self ? "ثبّت الوقت الجديد" : "احجز"}</button></form>`);
@@ -257,7 +283,7 @@ async function refreshTalk() {
 }
 
 document.addEventListener("click", async (e) => {
-  const el = e.target.closest("[data-close],[data-a],[data-c],[data-p],[data-new],[data-day],[data-go],[data-cal],[data-set],[data-move],[data-again],[data-mode],#newBtn");
+  const el = e.target.closest("[data-close],[data-a],[data-c],[data-p],[data-new],[data-day],[data-go],[data-cal],[data-set],[data-move],[data-again],[data-mode],[data-sales],[data-kind],[data-month],[data-o],[data-send],[data-book],[data-mark],#newBtn");
   if (e.target === dlg) return dlg.close();
   if (!el || !data) return;
   const d = el.dataset;
@@ -271,13 +297,27 @@ document.addEventListener("click", async (e) => {
   else if ("go" in d) {
     const n = +d.go;
     if (!n) state.date = data.now.date;
-    else if (state.cal === "month") { const x = new Date(D(state.date.slice(0, 8) + "15")); x.setUTCMonth(x.getUTCMonth() + n); state.date = x.toISOString().slice(0, 8) + "01"; }
+    else if (state.cal === "month") { state.date = shiftMonth(state.date, n) + "-01"; }
     else state.date = add(state.date, state.cal === "week" ? 7 * n : n);
     render();
   }
   else if ("set" in d) { const a = current; if (await act(() => change(a, { status: d.set }), `الموعد: ${STATUS[d.set]}`)) showAppointment(a.id); }
   else if ("move" in d) showForm({ self: current, date: current.date >= data.now.date ? current.date : "", time: "" });
   else if ("again" in d) { const p = patients().find((x) => x.key === d.again); showForm({ name: p.name, phone: p.sample ? "" : p.phone }); }
+  else if ("sales" in d) { state.sales = d.sales; state.kind = ""; render(); }
+  else if ("kind" in d) { state.kind = d.kind; render(true); }
+  else if ("month" in d) { state.month = shiftMonth(state.month, +d.month); render(true); }
+  else if ("o" in d) showChance(d.o);
+  else if ("book" in d) { const o = current; showForm({ name: o.name, phone: o.sample ? "" : o.phone, service: o.service, date: o.slot?.date, time: o.slot?.time }); }
+  else if ("mark" in d) { const o = current; if (await act(() => mark(o, d.mark), d.mark === "stop" ? "ما راح يظهر بالفرص بعد" : "انحسب تواصل")) dlg.close(); }
+  else if ("send" in d) {
+    const o = current, text = $("#msg").value.trim();
+    if (!text) return ($(".err", dlg).textContent = "اكتب الرسالة");
+    if (d.send === "copy") return navigator.clipboard.writeText(text).then(() => toast("انتسخت"), () => { $("#msg").select(); toast("حددناها، انسخها"); });
+    if (d.send === "wa" && !o.sample) window.open(`https://wa.me/${d.wa}?text=${encodeURIComponent(text)}`, "_blank", "noopener");
+    else if (d.send === "talk" && o.conversationId) { state.talk = o.conversationId; }
+    if (await act(async () => { if (d.send === "talk") await talkAction({ text }); await mark(o, o.kind); }, o.sample ? "تجربة: ما انرسل شي حقيقي" : d.send === "talk" ? "انرسلت" : "انفتح الواتساب، اضغط إرسال")) dlg.close();
+  }
   else if ("mode" in d) { try { await talkAction({ mode: d.mode }); await load(); await refreshTalk(); render(); } catch (x) { toast(x.message); } }
   else if (el.id === "newBtn") showForm({ date: state.view === "calendar" && state.date > data.now.date ? state.date : "" });
 });
@@ -295,6 +335,14 @@ document.addEventListener("submit", async (e) => {
     const f = Object.fromEntries(new FormData(e.target)), self = current;
     if (!f.time) return ($(".err", dlg).textContent = "اختار يوم بيه وقت فارغ");
     if (await act(() => (self ? change(self, f) : send("/appointments", "POST", f)), self ? "تأجل الموعد" : "انحجز الموعد")) { dlg.close(); state.date = f.date; if (state.view === "calendar") render(true); }
+  }
+  if (e.target.id === "setup") {
+    const link = $("#reviewLink").value.trim(), recall = Object.fromEntries([...new FormData(e.target)].map(([k, v]) => [k, +v]).filter(([, v]) => v > 0));
+    try {
+      if (DEMO) Object.assign(local, { recall, reviewLink: link });
+      else await send("/sales", "POST", { recall, reviewLink: link });
+      await load(); state.sales = "chances"; render(); toast("انحفظ");
+    } catch (x) { $(".err", e.target).textContent = x.message; }
   }
   if (e.target.id === "reply") {
     const text = $("#replyText").value.trim();
@@ -325,8 +373,7 @@ addEventListener("resize", () => { if (wide !== innerWidth >= 800) { wide = !wid
   render();
   if (hit) showAppointment(hit.id);
   setInterval(async () => { // الحجوزات الجديدة تظهر وحدها
-    if (document.hidden || dlg.open || $("#replyText")?.value) return;
+    if (document.hidden || dlg.open || (state.view === "sales" && state.sales === "setup") || $("#replyText")?.value) return;
     try { const before = JSON.stringify([data.appointments, data.conversations.map((c) => [c.id, c.at, c.mode])]); await load(); if (before !== JSON.stringify([data.appointments, data.conversations.map((c) => [c.id, c.at, c.mode])])) { await refreshTalk(); render(true); } else if (!DEMO) await refreshTalk(); } catch {}
   }, 10_000);
 })().catch((e) => ($("#main").innerHTML = `<p class="empty">${esc(e.message)}</p>`));
-}

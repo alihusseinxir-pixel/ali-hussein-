@@ -19,7 +19,7 @@ import { handleComment } from "./comments.js";
 import { applyPostUpdate } from "./publish.js";
 import { TEMPLATES } from "./templates.js";
 import { moveStock, shortage } from "./products.js";
-import { panelData, createAppointment, changeAppointment, appointmentView, sampleData } from "./clinic.js";
+import { panelData, createAppointment, changeAppointment, appointmentView, sampleData, saveSales } from "./clinic.js";
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
@@ -242,6 +242,7 @@ const clinicRoute = (fn) => (req, res) => {
 };
 api.get("/clinic", clinicRoute((t) => panelData(t)));
 api.post("/clinic/appointments", clinicRoute((t, req) => appointmentView(t, createAppointment(t, req.body))));
+api.post("/clinic/sales", clinicRoute((t, req) => saveSales(t, req.body)));
 api.put("/clinic/appointments/:id", clinicRoute((t, req) => appointmentView(t, changeAppointment(t, db.getOrder(req.params.id), req.body))));
 
 // المحاكي: تجرب كأنك زبون بدون واتساب
@@ -358,7 +359,7 @@ const visitor = (mine) => {
 };
 app.get("/demo/clinic", demoPanel((t, mine) => {
   const real = panelData(t, { mine }), sample = sampleData(t);
-  return { ...real, clinic: { ...real.clinic, name: prospectBrand("clinic").title }, appointments: [...real.appointments, ...sample.appointments], conversations: [...real.conversations, ...sample.conversations] };
+  return { ...real, clinic: { ...real.clinic, name: prospectBrand("clinic").title }, appointments: [...real.appointments, ...sample.appointments], conversations: [...real.conversations, ...sample.conversations], sales: { ...real.sales, contacts: sample.contacts } };
 }));
 app.post("/demo/clinic/appointments", demoPanel((t, mine, req) => appointmentView(t, createAppointment(t, req.body || {}, { channel: "demo", customerId: visitor(mine) }))));
 app.put("/demo/clinic/appointments/:id", demoPanel((t, mine, req) => {

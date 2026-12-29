@@ -3,6 +3,7 @@
 import * as db from "./db.js";
 import { generateFollowup } from "./brain.js";
 import { deliver } from "./engine.js";
+import { interestOf, menuOf } from "./clinic.js";
 
 const AFTER_MIN = () => Number(process.env.FOLLOWUP_AFTER_MIN ?? 60);
 const WINDOW_MS = 23 * 60 * 60 * 1000;
@@ -13,8 +14,11 @@ export function dueConversations(now = Date.now()) {
     const tenant = db.getTenant(c.tenantId);
     if (!tenant || tenant.botEnabled === false || tenant.followupEnabled === false) continue;
     if (db.TEST_CHANNELS.has(c.channel)) continue;
-    if (c.mode !== "bot" || c.stage !== "quoted" || c.followupSentAt || !c.quotedAt) continue;
-    if (now - Date.parse(c.quotedAt) < AFTER_MIN() * 60 * 1000) continue;
+    if (c.mode !== "bot" || c.followupSentAt) continue;
+    // العيادة ما بيها سلة طلب: المراجع اللي سأل عن خدمة وما حجز هو نفسه «شاف السعر وما أكد»
+    const quotedAt = c.stage === "quoted" ? c.quotedAt : tenant.booking?.enabled && (c.stage || "browsing") === "browsing" ? interestOf(menuOf(tenant), db.listMessages(c.id, 50))?.at : null;
+    if (!quotedAt) continue;
+    if (now - Date.parse(quotedAt) < AFTER_MIN() * 60 * 1000) continue;
     const msgs = db.listMessages(c.id, 50).filter((m) => m.role !== "note");
     const lastCustomer = [...msgs].reverse().find((m) => m.role === "customer");
     if (!lastCustomer || now - Date.parse(lastCustomer.at) > WINDOW_MS) continue;

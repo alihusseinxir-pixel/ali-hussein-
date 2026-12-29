@@ -474,3 +474,57 @@ test("لوحة العيادة: الموعد من المحادثة يظهر با�
   assert.equal((await put({ status: "confirmed" })).status, 400);
   assert.equal((await json(await fetch(`${base}/api/clinic?tenantId=${real.id}`))).appointments.length, 2);
 });
+
+test("قسم المبيعات: يلگى الفرص، ما يزعج المراجع مرتين، ويحسب الدخل", async () => {
+  const { opportunities, report, suggestDays } = await import("../public/panel/sales.js");
+  const { interestOf } = await import("../src/clinic.js");
+  const { parseMenu } = await import("../src/pricing.js");
+  const menu = parseMenu("- ليزر الإبط: 20,000\n- ليزر الجسم كامل: 120,000\n- بوتوكس الجبهة: 150,000\n- كشف جلدية: 25,000");
+  const said = (text) => interestOf(menu, [{ role: "customer", text, at: "x" }]);
+  assert.deepEqual([said("بيش ليزر الابط؟").service, said("شگد الليزر عدكم").service, said("شگد الليزر عدكم").price, said("البوتوكس بيش").price, said("وين موقعكم")], ["ليزر الإبط", "ليزر", 20000, 150000, null]);
+
+  const now = Date.parse("2026-12-29T09:00:00Z"), iso = (d) => new Date(now - d * 864e5).toISOString();
+  const a = (name, service, price, date, status, x = {}) => ({ id: name + date, name, phone: "", service, price, date, time: "15:00", status, source: "instagram", createdAt: iso(40), createdLocal: "2026-12-01T23:00", conversationId: "", ...x });
+  const data = {
+    clinic: { name: "عيادة" }, booking: { slotMinutes: 30, capacity: 1, days: { 0: ["14:00", "21:00"], 1: ["14:00", "21:00"], 2: ["14:00", "21:00"], 3: ["14:00", "21:00"] } }, now: { date: "2026-12-29", time: "12:00" },
+    sales: { recall: { ليزر: 30 }, contacts: [{ key: "حديث", kind: "recall", at: iso(2) }, { key: "ممنوع", kind: "stop", at: iso(300) }, { key: "راجع", kind: "recall", at: iso(10) }] },
+    appointments: [a("حان", "ليزر", 20, "2026-11-20", "done"), a("مبكر", "ليزر", 20, "2026-12-20", "done"), a("حديث", "ليزر", 20, "2026-11-20", "done"), a("ممنوع", "ليزر", 20, "2026-11-20", "done"), a("غايب", "كشف", 25, "2026-10-01", "done"), a("ما حضر", "كشف", 25, "2026-12-27", "no_show"),
+      a("عنده موعد", "ليزر", 20, "2026-11-20", "done"), a("عنده موعد", "ليزر", 20, "2026-12-30", "confirmed"), a("راجع", "ليزر", 20, "2026-12-23", "done", { createdAt: iso(8), createdLocal: "2026-12-21T15:00" })],
+    conversations: [{ id: "c1", name: "سائل", phone: "", mode: "bot", channel: "instagram", interest: { service: "بوتوكس", price: 150, at: iso(0.2) } }, { id: "c2", name: "طبي", phone: "", mode: "human", interest: { service: "بوتوكس", price: 150, at: iso(0.2) } }],
+  };
+  const list = opportunities(data, now);
+  assert.deepEqual(Object.fromEntries(list.map((o) => [o.name, o.kind])), { سائل: "asked", "ما حضر": "no_show", غايب: "lapsed", حان: "recall" });
+  assert.equal(new Set(list.map((o) => o.slot.date + o.slot.time)).size, 4);
+  assert.match(list[0].text, /بوتوكس.*باچر/);
+  const r = report(data, "2026-12");
+  assert.deepEqual([r.revenue, r.back.count, r.back.value, r.missed], [40, 1, 20, 33]);
+  assert.equal(r.night.count, 3);
+  assert.equal(suggestDays("كشف جلدية"), 0);
+
+  const real = await json(await post("/api/tenants", { name: "عيادة مبيعات", type: "clinic", knowledge: { menu: "ليزر: 20,000" } }));
+  const save = (body) => post("/api/clinic/sales", { tenantId: real.id, ...body });
+  assert.equal((await save({ reviewLink: "javascript:alert(1)" })).status, 400);
+  assert.equal((await save({ recall: { ليزر: 28, غريب: 5 }, reviewLink: "https://g.page/x" })).status, 200);
+  await save({ contact: { key: "7700000000", kind: "stop" } });
+  const saved = (await json(await fetch(`${base}/api/clinic?tenantId=${real.id}`))).sales;
+  assert.deepEqual([saved.recall, saved.reviewLink, saved.contacts[0].kind], [{ ليزر: 28 }, "https://g.page/x", "stop"]);
+});
+
+test("المتابعة التلقائية تشمل مراجع العيادة اللي سأل وما حجز، مرة وحدة", async () => {
+  const db = await import("../src/db.js");
+  const { dueConversations } = await import("../src/followup.js");
+  const t = await json(await post("/api/tenants", { name: "عيادة متابعة", type: "clinic", knowledge: { menu: "بوتوكس: 150,000" } }));
+  const make = (id, text, patch) => {
+    const c = db.getOrCreateConversation({ tenantId: t.id, channel: "instagram", customerId: id });
+    db.addMessage({ conversationId: c.id, role: "customer", text });
+    db.addMessage({ conversationId: c.id, role: "bot", text: "جواب" });
+    if (patch) db.updateConversation(c.id, patch);
+    return c.id;
+  };
+  const yes = make("f1", "شگد البوتوكس؟"), location = make("f2", "وين موقعكم؟"), booked = make("f3", "أريد بوتوكس", { stage: "ordered" }), human = make("f4", "بوتوكس وآني حامل", { mode: "human" });
+  const due = dueConversations(Date.now() + 2 * 3600_000).map((d) => d.conversation.id);
+  assert.ok(due.includes(yes));
+  for (const id of [location, booked, human]) assert.ok(!due.includes(id));
+  db.updateConversation(yes, { followupSentAt: new Date().toISOString() });
+  assert.ok(!dueConversations(Date.now() + 2 * 3600_000).some((d) => d.conversation.id === yes));
+});
