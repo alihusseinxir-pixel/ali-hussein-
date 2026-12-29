@@ -573,3 +573,52 @@ test("هدية لصديق: رابط من مراجع زار، والصديق يح
   assert.deepEqual([s.sent, s.opens, s.booked, s.visited, s.paid, s.top[0].name], [1, 1, 3, 1, 20000, "سارة"]);
   assert.ok(!givers(d).some((o) => o.key === "7701111111"));
 });
+
+test("منصة العروض: موافقة الشخص أول، والعيادة تشوف رقم اللي طلب بس", async () => {
+  const db = await import("../src/db.js");
+  const req = async (method, p, body, token) => { const r = await fetch(base + p, { method, headers: { "content-type": "application/json", ...(token ? { "x-member": token } : {}) }, body: body && JSON.stringify(body) }); return { code: r.status, ...(await r.json()) }; };
+  const person = { name: "نور", phone: "+964 770 111 2222", area: "المنصور", interests: ["ليزر", "غريب"], adult: true, consent: true };
+  assert.equal((await req("POST", "/offers/join", person)).code, 403); // مقفولة لحد ما المدير يفتحها
+  assert.deepEqual(await req("GET", "/offers/data"), { code: 200, open: false });
+  for (const u of ["/offers", "/try/offers", "/try/offers/admin"]) assert.match(await (await fetch(base + u)).text(), /offers\/market\.js/);
+  await req("PUT", "/api/market", { open: true });
+  for (const bad of [{ consent: false }, { adult: false }, { phone: "123" }, { area: "المريخ" }, { interests: [] }]) assert.equal((await req("POST", "/offers/join", { ...person, ...bad })).code, 400);
+  const { token } = await req("POST", "/offers/join", person);
+  assert.ok(!JSON.stringify(db.market()).includes(token));
+  assert.deepEqual([db.market().members[0].phone, db.market().members[0].interests], ["07701112222", ["ليزر"]]);
+
+  const t = await json(await post("/api/tenants", { name: "عيادة إعلان", type: "clinic", knowledge: { menu: "ليزر: 20,000" } }));
+  const other = await json(await post("/api/tenants", { name: "عيادة ثانية", type: "clinic", knowledge: { menu: "ليزر: 20,000" } }));
+  const near = await req("POST", "/api/clinic/ads", { tenantId: t.id, interest: "ليزر", title: "عرض", price: 10000, areas: ["المنصور"], days: 7 });
+  await req("POST", "/api/clinic/ads", { tenantId: t.id, interest: "ليزر", title: "بعيد", areas: ["البصرة"] });
+  assert.equal((await req("GET", `/api/clinic/reach?tenantId=${t.id}&interest=${encodeURIComponent("ليزر")}&areas=`)).reach, "أقل من 5");
+  assert.equal((await req("GET", "/offers/data", null, token)).ads.length, 0); // ينتظر الموافقة
+  for (const a of db.market().ads) await req("PUT", `/api/market/ads/${a.id}`, { status: "live" });
+  const ad = near.ads[0];
+  let mine = await req("GET", "/offers/data", null, token);
+  assert.deepEqual(mine.ads.map((a) => a.title), ["عرض"]);
+  await req("GET", "/offers/data", null, token);
+
+  let clinic = await req("GET", `/api/clinic/ads?tenantId=${t.id}`);
+  assert.equal(clinic.ads.find((a) => a.id === ad.id).views, 1); // مشاهدة وحدة لكل شخص
+  assert.ok(!JSON.stringify(clinic).includes("07701112222"));
+  assert.equal((await req("POST", "/offers/want", { adId: ad.id })).code, 401);
+  await req("POST", "/offers/want", { adId: ad.id }, token), await req("POST", "/offers/want", { adId: ad.id }, token);
+  clinic = await req("GET", `/api/clinic/ads?tenantId=${t.id}`);
+  assert.deepEqual(clinic.leads.map((l) => l.phone), ["07701112222"]);
+  assert.equal((await req("GET", `/api/clinic/ads?tenantId=${other.id}`)).leads.length, 0);
+  assert.equal((await req("PUT", `/api/clinic/leads/${clinic.leads[0].id}`, { tenantId: other.id })).code, 404);
+  assert.equal((await req("PUT", `/api/clinic/ads/${ad.id}`, { tenantId: other.id })).code, 404);
+
+  // صاحب العيادة ما يوصل لقائمة الناس
+  const { makeLogin } = await import("../src/auth.js");
+  db.saveTenant({ id: t.id, login: makeLogin("marketowner", "password-1", t.id) });
+  const owner = (p) => fetch(base + p, { headers: { authorization: `Basic ${Buffer.from("marketowner:password-1").toString("base64")}` } });
+  assert.equal((await owner("/api/market")).status, 403);
+  assert.equal((await owner("/admin/market")).status, 403);
+  assert.equal((await owner("/api/clinic/ads")).status, 200);
+
+  await req("PUT", "/api/market", { open: false });
+  assert.equal((await req("DELETE", "/offers/me", null, token)).code, 200);
+  assert.ok(!JSON.stringify(db.market()).includes("07701112222"));
+});

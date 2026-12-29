@@ -73,6 +73,10 @@ button:disabled { opacity: .55; cursor: default; }
 .days { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .days span { flex: 1; }
 .days input { width: 84px; text-align: center; }
+.areas { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 12px; }
+.sheet .areas label { display: flex; align-items: center; gap: 10px; min-height: 40px; font-weight: 400; }
+.areas input { width: 20px; min-height: 20px; accent-color: var(--blue); }
+summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--blue); }
 .wide { display: block; max-width: 460px; margin: 12px 0 20px; }
 
 .seg { display: flex; }
@@ -187,8 +191,8 @@ dd a, .link { color: var(--blue); }
   .line.chance .tag { display: none; }
   .bar { grid-template-columns: 1fr auto; gap: 2px 12px; margin-bottom: 14px; }
   .bar i { grid-row: 2; grid-column: 1 / -1; }
-  .calbar .seg { width: 100%; }
-  .calbar .seg button { flex: 1 1 auto; padding-inline: 6px; font-size: 15px; }
+  .calbar .seg { width: 100%; overflow-x: auto; }
+  .calbar .seg button { flex: 1 0 auto; padding-inline: 11px; font-size: 15px; }
   .month button { min-height: 62px; padding: 4px; align-items: center; }
   .month button span { display: none; }
   .month > span { font-size: 13px; }

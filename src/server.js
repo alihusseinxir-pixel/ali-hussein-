@@ -13,7 +13,7 @@ import { notifyText } from "./notify.js";
 import { runFollowups, startFollowupLoop } from "./followup.js";
 import { generateReport, runDailyReports } from "./report.js";
 import { correctBotReply } from "./engine.js";
-import { adminAuth, clientIp } from "./auth.js";
+import { adminAuth, clientIp, superOnly } from "./auth.js";
 import { platformApi, syncAccounts } from "./platform-api.js";
 import { validSocialSignature, parseSocialEvent, socialEnabled } from "./channels/social.js";
 import { handleComment } from "./comments.js";
@@ -21,6 +21,7 @@ import { applyPostUpdate } from "./publish.js";
 import { TEMPLATES } from "./templates.js";
 import { moveStock, shortage } from "./products.js";
 import { giftFor, findGift, giftInfo, bookGift, DEMO_GIFT } from "./gift.js";
+import * as market from "./market.js";
 import { panelData, createAppointment, changeAppointment, appointmentView, sampleData, saveSales } from "./clinic.js";
 
 const app = express();
@@ -244,6 +245,28 @@ const clinicRoute = (fn) => (req, res) => {
 };
 api.get("/clinic", clinicRoute((t) => panelData(t)));
 api.post("/clinic/appointments", clinicRoute((t, req) => appointmentView(t, createAppointment(t, req.body))));
+const adsOf = (t) => market.clinicAds(t);
+api.get("/clinic/ads", clinicRoute(adsOf));
+api.get("/clinic/reach", clinicRoute((_t, req) => ({ reach: market.reach(String(req.query.interest || ""), String(req.query.areas || "").split("|")) })));
+api.post("/clinic/ads", clinicRoute((t, req) => {
+  market.createAd(t, req.body);
+  return adsOf(t);
+}));
+api.put("/clinic/ads/:id", clinicRoute((t, req) => (market.stopAd(t, req.params.id), adsOf(t))));
+api.put("/clinic/leads/:id", clinicRoute((t, req) => (market.closeLead(t, req.params.id), adsOf(t))));
+// إدارة المنصة: للمدير بس، لأن بيها أرقام الناس
+const marketRoute = (fn) => (req, res) => {
+  try {
+    fn(req);
+    res.json(market.overview());
+  } catch (e) {
+    res.status(e.code || 500).json({ error: e.message });
+  }
+};
+api.get("/market", superOnly, marketRoute(() => {}));
+api.put("/market", superOnly, marketRoute((req) => market.setOpen(req.body?.open === true)));
+api.put("/market/ads/:id", superOnly, marketRoute((req) => market.reviewAd(req.params.id, req.body?.status)));
+api.delete("/market/members/:id", superOnly, marketRoute((req) => market.removeMember(req.params.id)));
 api.post("/clinic/gift", clinicRoute((t, req) => ({ code: giftFor(t, String(req.body?.key || "")).code })));
 api.post("/clinic/sales", clinicRoute((t, req) => saveSales(t, req.body)));
 api.put("/clinic/appointments/:id", clinicRoute((t, req) => appointmentView(t, changeAppointment(t, db.getOrder(req.params.id), req.body))));
@@ -336,6 +359,8 @@ app.get("/demo/info/:slug", (req, res) => {
   if (brand.kind === "clinic") warmUp(t).catch((e) => console.error("[warm]", e.message));
   res.json({ ...brand, hours: t.knowledge?.hours || "", location: t.knowledge?.location || "", ...(brand.kind === "clinic" ? { menu: t.knowledge?.menu || "" } : {}) });
 });
+const offersPage = (file) => (_req, res) => res.sendFile(path.resolve(`public/offers/${file}`), { headers: { "Cache-Control": "no-cache" } });
+app.get(["/offers", "/try/offers"], offersPage("index.html"));
 app.get("/try/:slug", (req, res) => (prospectBrand(req.params.slug) ? res.sendFile(path.resolve("public/try/index.html")) : res.redirect("/")));
 
 // لوحة التجربة: بيانات وهمية + مواعيد ومحادثات نفس الزائر بس (sid رقم عشوائي عند متصفحه)
@@ -369,6 +394,38 @@ app.put("/demo/clinic/appointments/:id", demoPanel((t, mine, req) => {
   const o = db.getOrder(req.params.id);
   return appointmentView(t, changeAppointment(t, o && mine.has(o.customerId) ? o : null, req.body || {}));
 }));
+// منصة العروض: صفحة الناس. مقفولة لحد ما المدير يفتح التسجيل
+app.get("/try/offers/admin", offersPage("admin.html"));
+app.get("/offers/market.js", offersPage("market.js"));
+const joinHits = new Map();
+const offers = (fn, needMember = true) => (req, res) => {
+  res.set("Cache-Control", "no-store");
+  try {
+    const m = market.memberBy(req.get("x-member"));
+    // الحذف يبقى شغال حتى لو التسجيل مقفول
+    if (!market.isOpen() && req.method !== "DELETE") return req.method === "GET" ? res.json({ open: false }) : res.status(403).json({ error: "التسجيل مقفول هسه" });
+    if (needMember && !m) return res.status(401).json({ error: "سجل من جديد" });
+    res.json(fn(req, m) || { ok: true });
+  } catch (e) {
+    res.status(e.code || 500).json({ error: e.code ? e.message : "صار خطأ، جرب مرة ثانية" });
+  }
+};
+app.get("/offers/data", offers((_req, m) => ({ open: true, ...(m ? market.offersFor(m) : {}) }), false));
+app.post("/offers/join", offers((req) => {
+  const ip = clientIp(req), list = (joinHits.get(ip) || []).filter((x) => Date.now() - x < 3600_000);
+  if (list.length >= 30) throw Object.assign(new Error("محاولات هواية، جرب بعد ساعة"), { code: 429 });
+  if (joinHits.size > 5000) joinHits.clear();
+  joinHits.set(ip, [...list, Date.now()]);
+  return { token: market.join(req.body || {}) };
+}, false));
+app.put("/offers/me", offers((req, m) => market.editMember(m, req.body || {})));
+app.delete("/offers/me", offers((_req, m) => market.removeMember(m.id)));
+app.post("/offers/want", offers((req, m) => {
+  const hit = market.want(m, req.body?.adId);
+  const t = hit && db.getTenant(hit.ad.tenantId);
+  if (t) notifyText(t, `📣 طلب جديد من إعلانك «${hit.ad.title}»\n${hit.lead.name} · ${hit.lead.phone}`).catch((e) => console.error("[notify]", e.message));
+}));
+
 // هدية لصديق: صفحة عامة يفتحها الصديق من رابط المراجع
 const giftHtml = fs.readFileSync(path.resolve("public/gift/index.html"), "utf8");
 const htmlEsc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -444,6 +501,7 @@ app.post("/demo/lead", demoLimit, async (req, res) => {
 });
 
 app.get("/admin", (req, res, next) => (req.originalUrl.split("?")[0] === "/admin" ? res.redirect("/admin/") : next()));
+app.get("/admin/market", adminAuth, superOnly, (_req, res) => res.sendFile(path.resolve("public/offers/admin.html"), { headers: { "Cache-Control": "no-cache" } }));
 app.get("/admin/clinic", adminAuth, (_req, res) => res.sendFile(path.resolve("public/panel/index.html"), { headers: { "Cache-Control": "no-cache" } }));
 app.use("/panel", express.static(path.resolve("public/panel"), { index: false, setHeaders: (res) => res.set("Cache-Control", "no-cache") }));
 app.use("/admin", adminAuth, express.static(path.resolve("public/admin")));

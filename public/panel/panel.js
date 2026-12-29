@@ -1,5 +1,6 @@
 // لوحة العيادة. /admin/clinic للعيادة الحقيقية (بكلمة سر)، و /try/clinic/panel للتجربة ببيانات وهمية.
 import { DAYS, KINDS, add, wd, gap, mins, hhmm, clock, range as rangeOf, on as onDay, free as freeOf, personKey, nextDay, opportunities, report, suggestDays, givers, giftMessage, giftStats } from "/panel/sales.js";
+import { INTERESTS, AREAS, matches, sampleAds, sampleMembers, sampleLeads, demo } from "/offers/market.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -46,6 +47,8 @@ async function load() {
   for (const list of [d.appointments, d.conversations]) for (const x of list) if (edits.has(x.id)) Object.assign(x, edits.get(x.id));
   d.appointments.sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
   if (DEMO) d.sales = { ...d.sales, gift: local.gift || d.sales.gift, recall: local.recall || d.sales.recall, reviewLink: local.reviewLink ?? d.sales.reviewLink, contacts: [...d.sales.contacts, ...local.contacts] };
+  d.market = DEMO ? { ads: demo.merge("ads", sampleAds()).filter((a) => a.mine), leads: demo.merge("leads", sampleLeads()) } : await call(url("/ads"));
+  if (DEMO) d.market.leads = d.market.leads.filter((l) => d.market.ads.some((a) => a.id === l.adId));
   data = d;
   chances = opportunities(d);
   state.date ||= d.now.date;
@@ -97,7 +100,7 @@ const views = {
     <div class="seg">${[["day", "يوم"], ["week", "أسبوع"], ["month", "شهر"]].map(([k, v]) => `<button type="button" data-cal="${k}" aria-pressed="${state.cal === k}">${v}</button>`).join("")}</div></div>${body}`;
   },
   sales() {
-    const tabs = `<div class="seg">${[["chances", "الفرص"], ["gifts", "مراجعين جدد"], ["report", "التقرير"], ["setup", "الإعداد"]].map(([k, v]) => `<button type="button" data-sales="${k}" aria-pressed="${state.sales === k}">${v}</button>`).join("")}</div>`;
+    const tabs = `<div class="seg">${[["chances", "الفرص"], ["gifts", "مراجعين جدد"], ["ads", "الإعلانات"], ["report", "التقرير"], ["setup", "الإعداد"]].map(([k, v]) => `<button type="button" data-sales="${k}" aria-pressed="${state.sales === k}">${v}</button>`).join("")}</div>`;
     return `<div class="row between calbar"><h1>المبيعات</h1>${tabs}</div>${salesViews[state.sales]()}`;
   },
   patients() {
@@ -117,7 +120,37 @@ const views = {
     <section><p><span>مدة الموعد</span><b>${b.slotMinutes} دقيقة</b></p><p><span>مراجعين بنفس الوقت</span><b>${b.capacity}</b></p>${c.location ? `<p><span>العنوان</span><b>${esc(c.location)}</b></p>` : ""}</section></div>${DEMO ? "" : '<a class="link" href="/admin/">تعديل الخدمات والدوام</a>'}`;
   },
 };
+const AD = { pending: ["قيد المراجعة", ""], live: ["شغال", "done"], ended: ["منتهي", "cancelled"], rejected: ["مرفوض", "no_show"] };
+async function adReach() {
+  const f = $("#adForm"), box = $("#reach"); if (!f) return;
+  const interest = f.interest.value, areas = [...f.querySelectorAll("[name=areas]:checked")].map((x) => x.value);
+  const n = DEMO ? sampleMembers().filter((m) => matches({ interest, areas }, m)).length : (await call(url("/reach") + `&interest=${encodeURIComponent(interest)}&areas=${encodeURIComponent(areas.join("|"))}`)).reach;
+  if (box.isConnected) box.textContent = n;
+}
+function showAdForm() {
+  current = null;
+  sheet("إعلان جديد", `<form id="adForm"><div class="when"><strong id="reach">…</strong>شخص مهتم يوصله إعلانك</div><label>نوع الخدمة<select name="interest">${INTERESTS.map((i) => `<option>${i}</option>`).join("")}</select></label>
+  <label>عنوان الإعلان<input name="title" required maxlength="70" placeholder="مثلاً: أول جلسة ليزر" /></label><label>تفاصيل قصيرة<textarea name="text" rows="2" maxlength="240"></textarea></label>
+  <div class="two"><label>السعر<input name="price" type="number" min="0" step="1000" inputmode="numeric" /></label><label>كم يوم؟<input name="days" type="number" min="1" max="60" value="14" /></label></div>
+  <details><summary>مناطق محددة</summary><div class="areas">${AREAS.map((a) => `<label><input type="checkbox" name="areas" value="${a}" />${a}</label>`).join("")}</div></details>
+  <p class="muted">شتأمر يراجع الإعلان قبل ما ينشره.</p><p class="err" role="alert"></p><button class="btn">أرسل للمراجعة</button></form>`);
+  adReach().catch(() => {});
+}
+function showLead(id) {
+  const l = data.market.leads.find((x) => x.id === id), ad = data.market.ads.find((a) => a.id === l?.adId);
+  if (!l) return;
+  current = { lead: l, name: l.name, phone: l.phone, sample: DEMO };
+  sheet(l.name, `<dl><div><dt>طلب</dt><dd><b>${esc(ad?.title)}</b></dd></div>${ad?.price ? `<div><dt>السعر</dt><dd>${money(ad.price)}</dd></div>` : ""}<div><dt>الموبايل</dt><dd>${phoneHtml(l.phone, l.sample)}</dd></div><div><dt>الوقت</dt><dd>${stamp(l.at)}</dd></div></dl>
+  <div class="row"><button type="button" class="btn" data-book>احجز له</button>${l.done ? "" : '<button type="button" class="plain" data-lead-done>تواصلت وياه</button>'}</div><p class="err" role="alert"></p>`);
+}
 const salesViews = {
+  ads() {
+    const { ads, leads } = data.market, wait = leads.filter((l) => !l.done).length;
+    return `<div class="nums three"><div><strong>${ads.filter((a) => a.status === "live").length}</strong>إعلانات شغالة</div><div><strong>${ads.reduce((s, a) => s + (a.views || 0), 0)}</strong>شخص شاف إعلاناتك</div><div><strong>${leads.length}</strong>طلب وصلك${wait ? `<span>${wait} ينتظرون اتصالك</span>` : ""}</div></div>
+    <div class="cols"><section><div class="row between"><h2>طلبات الناس</h2></div>${leads.map((l) => `<button type="button" class="line talk" data-lead="${esc(l.id)}"><span><b>${esc(l.name)}</b><span>${esc(ads.find((a) => a.id === l.adId)?.title)}</span></span>${l.done ? '<span class="tag cancelled">تواصلت وياه</span>' : '<span class="tag mine">جديد</span>'}</button>`).join("") || '<p class="empty">بعد ماكو طلبات.</p>'}</section>
+    <section><div class="row between"><h2>إعلاناتك</h2><button type="button" class="btn" data-new-ad>إعلان جديد</button></div>${ads.map((a) => `<div class="line talk"><span><b>${esc(a.title)}</b><span>${a.views || 0} مشاهدة · ${leads.filter((l) => l.adId === a.id).length} طلب</span></span><span class="row"><span class="tag ${AD[a.status][1]}">${AD[a.status][0]}</span>${["live", "pending"].includes(a.status) ? `<button type="button" class="link danger" data-stop="${esc(a.id)}">أوقفه</button>` : ""}</span></div>`).join("") || '<p class="empty">ابدأ بأول إعلان.</p>'}
+    ${DEMO ? '<a class="teaser" href="/try/offers" target="_blank"><span>شوف الإعلانات بعين الناس</span><strong>افتحها</strong></a><a class="link" style="display:inline-block;margin-top:12px" href="/try/offers/admin" target="_blank">صفحة إدارة المنصة</a>' : ""}</section></div>`;
+  },
   gifts() {
     const g = data.sales.gift, s = giftStats(data), list = givers(data);
     if (!g?.title) return '<p class="hint">حدد الهدية اللي ينطيها المراجع لصديقه. <button type="button" class="link" data-sales="setup">حددها هسه</button></p>';
@@ -301,7 +334,7 @@ async function refreshTalk() {
 }
 
 document.addEventListener("click", async (e) => {
-  const el = e.target.closest("[data-close],[data-a],[data-c],[data-p],[data-new],[data-day],[data-go],[data-cal],[data-set],[data-move],[data-again],[data-mode],[data-sales],[data-kind],[data-month],[data-o],[data-send],[data-book],[data-mark],[data-g],#newBtn");
+  const el = e.target.closest("[data-close],[data-a],[data-c],[data-p],[data-new],[data-day],[data-go],[data-cal],[data-set],[data-move],[data-again],[data-mode],[data-sales],[data-kind],[data-month],[data-o],[data-send],[data-book],[data-mark],[data-g],[data-new-ad],[data-stop],[data-lead],[data-lead-done],#newBtn");
   if (e.target === dlg) return dlg.close();
   if (!el || !data) return;
   const d = el.dataset;
@@ -326,6 +359,10 @@ document.addEventListener("click", async (e) => {
   else if ("kind" in d) { state.kind = d.kind; render(true); }
   else if ("month" in d) { state.month = shiftMonth(state.month, +d.month); render(true); }
   else if ("o" in d) showChance(d.o);
+  else if ("newAd" in d) showAdForm();
+  else if ("lead" in d) showLead(d.lead);
+  else if ("leadDone" in d) { const l = current.lead; if (await act(() => (DEMO ? demo.put("leads", { ...l, done: true }) : send(`/leads/${l.id}`, "PUT", {})), "تم")) dlg.close(); }
+  else if ("stop" in d) act(() => (DEMO ? demo.put("ads", { ...data.market.ads.find((a) => a.id === d.stop), status: "ended" }) : send(`/ads/${d.stop}`, "PUT", {})), "وقف الإعلان");
   else if ("g" in d) showGift(d.g).catch((x) => toast(x.message));
   else if ("book" in d) { const o = current; showForm({ name: o.name, phone: o.sample ? "" : o.phone, service: o.service, date: o.slot?.date, time: o.slot?.time }); }
   else if ("mark" in d) { const o = current; if (await act(() => mark(o, d.mark), d.mark === "stop" ? "ما راح يظهر بالفرص بعد" : "انحسب تواصل")) dlg.close(); }
@@ -345,6 +382,7 @@ document.addEventListener("input", (e) => {
   if (e.target.id === "fDate" && e.target.value) $("#fTime").innerHTML = times(e.target.value, current, $("#fTime").value);
 });
 document.addEventListener("change", async (e) => {
+  if (e.target.closest("#adForm")) adReach().catch(() => {});
   if (e.target.id === "notes") { const a = current, v = e.target.value; act(() => change(a, { notes: v }), "انحفظت الملاحظة"); }
   if (e.target.id === "clinicSelect") { tenantId = e.target.value; store.set("clinic_id", tenantId); state.talk = ""; await load().then(() => render(), (x) => toast(x.message)); }
 });
@@ -354,6 +392,10 @@ document.addEventListener("submit", async (e) => {
     const f = Object.fromEntries(new FormData(e.target)), self = current;
     if (!f.time) return ($(".err", dlg).textContent = "اختار يوم بيه وقت فارغ");
     if (await act(() => (self ? change(self, f) : send("/appointments", "POST", f)), self ? "تأجل الموعد" : "انحجز الموعد")) { dlg.close(); state.date = f.date; if (state.view === "calendar") render(true); }
+  }
+  if (e.target.id === "adForm") {
+    const f = new FormData(e.target), ad = { ...Object.fromEntries(f), areas: f.getAll("areas") };
+    if (await act(() => (DEMO ? demo.put("ads", { ...ad, price: +ad.price || 0, id: `own-${Date.now()}`, clinic: data.clinic.name, place: "المنصور", status: "live", until: new Date(Date.now() + (+ad.days || 14) * 864e5).toISOString(), mine: true, views: 0 }) : send("/ads", "POST", ad)), DEMO ? "انتشر الإعلان بالتجربة" : "وصل للمراجعة")) dlg.close();
   }
   if (e.target.id === "setup") {
     const gift = { title: $("#giftTitle").value.trim(), days: +$("#giftDays").value || 30 };

@@ -7,7 +7,10 @@ import crypto from "node:crypto";
 const DATA_DIR = process.env.DATA_DIR || path.resolve("data");
 const DB_FILE = path.join(DATA_DIR, "db.json");
 
-const empty = () => ({ tenants: [], conversations: [], messages: [], orders: [], comments: [], posts: [] });
+const empty = () => ({ tenants: [], conversations: [], messages: [], orders: [], comments: [], posts: [], market: { open: false, members: [], ads: [], leads: [] } });
+/** منصة العروض: الناس والإعلانات والطلبات. بعد أي تعديل ننادي touch */
+export const market = () => state.market;
+export const touch = () => persist();
 
 let state = load();
 let saveTimer = null;

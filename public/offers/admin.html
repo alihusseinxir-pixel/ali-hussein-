@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex" />
+<title>إدارة منصة العروض · شتأمر</title>
+<link rel="icon" href="/brand/icon.svg" type="image/svg+xml" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="/panel/panel.css" />
+<style>body { display: block; } main { width: min(1160px, 100%); margin-inline: auto; overflow: visible; } .top img { height: 38px; display: block; } section { margin-top: 44px; } .ad { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 20px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--line); } tbody tr { cursor: default; } @media (max-width: 800px) { .ad { grid-template-columns: 1fr; } }</style>
+</head>
+<body>
+<header class="top"><div class="who"><img src="/brand/logo.svg" alt="شتأمر" /><span id="demoNote" hidden>بيانات وهمية للتجربة</span></div><a class="link" style="display:inline-flex;align-items:center" id="see" href="/offers">صفحة الناس</a></header>
+<main id="main"><p class="empty">لحظة…</p></main>
+<div id="toast" role="status"></div>
+<script type="module">
+import { INTERESTS, sampleAds, sampleMembers, sampleLeads, demo } from "/offers/market.js";
+const $ = (s) => document.querySelector(s), esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`), DEMO = location.pathname.startsWith("/try/");
+$("#demoNote").hidden = !DEMO; if (DEMO) $("#see").href = "/try/offers";
+const ST = { pending: "ينتظر موافقتك", live: "شغال", ended: "منتهي", rejected: "مرفوض" };
+let d, q = "", interest = "", gone = new Set(), open = true;
+async function call(p = "", method = "GET", body) { const r = await fetch(`/api/market${p}`, { method, headers: { "Content-Type": "application/json" }, body: body && JSON.stringify(body) }); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || "صار خطأ"); return j; }
+async function load() {
+  if (!DEMO) return (d = await call());
+  const me = demo.get("me"), leads = demo.merge("leads", sampleLeads());
+  d = { open, members: [...(me.name ? [{ ...me, id: "me", at: new Date().toISOString() }] : []), ...sampleMembers()].filter((m) => !gone.has(m.id)), ads: demo.merge("ads", sampleAds()).map((a) => ({ ...a, leads: leads.filter((l) => l.adId === a.id).length })) };
+}
+const toast = (t) => { const e = $("#toast"); e.textContent = t; e.classList.add("on"); setTimeout(() => e.classList.remove("on"), 3000); };
+const shown = () => { const s = q.trim(); return d.members.filter((m) => (!interest || m.interests.includes(interest)) && (!s || [m.name, m.phone, m.area].some((x) => x.includes(s)))); };
+const table = () => { const l = shown(); return `<p class="muted" style="margin-top:12px">${l.length} شخص</p><table><thead><tr><th>الاسم</th><th>الموبايل</th><th>المنطقة</th><th>يهمه</th><th></th></tr></thead><tbody>${l.slice(0, 100).map((m) => `<tr><td>${esc(m.name)}</td><td><bdi dir="ltr">${esc(m.phone)}</bdi></td><td>${esc(m.area)}</td><td>${esc(m.interests.join("، "))}</td><td><button type="button" class="danger" data-del="${esc(m.id)}">حذف</button></td></tr>`).join("")}</tbody></table>${l.length > 100 ? '<p class="muted">يظهر أحدث 100. استخدم البحث، أو نزل الملف.</p>' : ""}`; };
+function draw() {
+  const week = d.members.filter((m) => Date.now() - Date.parse(m.at) < 7 * 864e5).length;
+  $("#main").innerHTML = `<div class="row between"><h1>منصة العروض</h1><button type="button" class="${d.open ? "plain" : "btn"}" data-open="${d.open ? "" : 1}">${d.open ? "أوقف التسجيل" : "افتح التسجيل للناس"}</button></div>
+  <div class="nums"><div><strong>${d.members.length}</strong>مسجلين</div><div><strong>${week}</strong>جدد هذا الأسبوع</div><div><strong>${d.ads.filter((a) => a.status === "live").length}</strong>إعلانات شغالة</div><div><strong>${d.ads.reduce((s, a) => s + a.leads, 0)}</strong>طلبات وصلت للعيادات</div></div>
+  <section style="margin-top:0"><h2>الإعلانات</h2>${[...d.ads].sort((a, b) => (b.status === "pending") - (a.status === "pending")).map((a) => `<div class="ad"><div><b>${esc(a.title)}</b><p class="muted">${esc(a.clinic)} · ${esc(a.interest)}${a.price ? ` · ${Number(a.price).toLocaleString("en-US")} د.ع` : ""}</p>${a.text ? `<p>${esc(a.text)}</p>` : ""}</div><div class="row">${a.status === "pending" ? `<button type="button" class="btn" data-ad="${esc(a.id)}" data-to="live">موافق</button><button type="button" class="plain danger" data-ad="${esc(a.id)}" data-to="rejected">رفض</button>` : `<span class="muted">${a.views || 0} مشاهدة · ${a.leads} طلب</span><span class="tag ${a.status === "live" ? "done" : "cancelled"}">${ST[a.status]}</span>${a.status === "live" ? `<button type="button" class="link danger" data-ad="${esc(a.id)}" data-to="rejected">أوقفه</button>` : ""}`}</div></div>`).join("") || '<p class="empty">ماكو إعلانات بعد.</p>'}</section>
+  <section><div class="row between"><h2>الناس</h2><button type="button" class="plain" data-csv>نزّل الملف</button></div><div class="row" style="margin-top:12px"><input class="search" id="q" type="search" placeholder="دوّر بالاسم أو الرقم أو المنطقة" aria-label="بحث" value="${esc(q)}" /><select id="i" aria-label="الاهتمام" style="width:auto"><option value="">كل الاهتمامات</option>${INTERESTS.map((x) => `<option${x === interest ? " selected" : ""}>${x}</option>`).join("")}</select></div><div id="t">${table()}</div></section>`;
+}
+document.addEventListener("input", (e) => { if (e.target.id === "q") q = e.target.value; else if (e.target.id === "i") interest = e.target.value; else return; $("#t").innerHTML = table(); });
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-open],[data-ad],[data-del],[data-csv]"); if (!b) return;
+  try {
+    if ("csv" in b.dataset) { // علامة ' قبل الخلايا اللي ممكن تنقري معادلة بالإكسل
+      const cell = (v) => `"${String(v).replace(/^[=+\-@]/, "'$&").replace(/"/g, '""')}"`;
+      const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + [["الاسم", "الموبايل", "المنطقة", "الاهتمامات", "التسجيل"], ...shown().map((m) => [m.name, m.phone, m.area, m.interests.join("، "), m.at.slice(0, 10)])].map((r) => r.map(cell).join(",")).join("\r\n")], { type: "text/csv" })); a.download = "shtamur-members.csv"; a.click(); return;
+    }
+    if ("open" in b.dataset) DEMO ? (open = !!b.dataset.open) : await call("", "PUT", { open: !!b.dataset.open });
+    else if ("ad" in b.dataset) DEMO ? demo.put("ads", { ...d.ads.find((a) => a.id === b.dataset.ad), status: b.dataset.to }) : await call(`/ads/${b.dataset.ad}`, "PUT", { status: b.dataset.to });
+    else if (b.dataset.sure) DEMO ? gone.add(b.dataset.del) : await call(`/members/${b.dataset.del}`, "DELETE");
+    else { b.dataset.sure = 1; b.textContent = "متأكد؟"; return; }
+    await load(); draw(); toast("تم");
+  } catch (x) { toast(x.message); }
+});
+load().then(draw, (e) => ($("#main").innerHTML = `<p class="empty">${esc(e.message)}</p>`));
+</script>
+</body>
+</html>
