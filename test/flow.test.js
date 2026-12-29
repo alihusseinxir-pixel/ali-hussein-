@@ -12,6 +12,7 @@ const claudeCalls = [];
 const sent = [];
 const rpcCalls = [];
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+const warmCalls = [];
 let script = []; // الردود الوهمية من Claude بالترتيب
 
 // نفس الرد بس على دفعات، مثل ما يرجعه Claude بالبث
@@ -54,6 +55,7 @@ const mock = http.createServer((req, res) => {
     }
     if (req.url.startsWith("/v1/messages")) {
       claudeCalls.push({ json, headers: req.headers });
+      if (json.max_tokens === 0) return warmCalls.push(json), res.end(JSON.stringify({ id: "w", type: "message", role: "assistant", content: [], stop_reason: "max_tokens", usage: {} }));
       const next = script.shift() || { content: [{ type: "text", text: "تدلل" }], stop_reason: "end_turn" };
       const msg = { id: "msg_x", type: "message", role: "assistant", model: json.model, usage: { input_tokens: 1, output_tokens: 1 }, ...next };
       if (json.stream) return sse(res, msg);
@@ -406,6 +408,9 @@ test("تجربة العيادة: الأوقات الفارغة جاهزة، وا
   assert.deepEqual(last.buttons, ["الساعة 4", "الساعة 5"]);
   const call = claudeCalls.at(-1).json;
   assert.equal(call.output_config.effort, "low");
+  assert.deepEqual(warmCalls.length, 1);
+  for (const k of ["tools", "thinking", "output_config", "model"]) assert.deepEqual(warmCalls[0][k], call[k]);
+  assert.deepEqual(warmCalls[0].system[0], call.system[0]);
   assert.match(call.system[1].text, /<الأوقات_الفارغة>/);
   assert.doesNotMatch(call.system[0].text, /<الأوقات_الفارغة>\n/); // المتغير يبقى خارج الجزء المخزن
 
@@ -419,4 +424,13 @@ test("تجربة العيادة: الأوقات الفارغة جاهزة، وا
   const end = (await chat("إي احجزلي", "clinicb")).pop();
   assert.equal(end.reply, "انحجز موعدك");
   assert.equal(end.events[0].type, "order");
+
+  // الأداة تجيب الرد وياها: خطوة وحدة بدل ثنتين، والحجز الفاشل ما يندز إله تأكيد
+  const book = (time) => ({ stop_reason: "tool_use", content: [{ type: "tool_use", id: "b2", name: "book_appointment", input: { date, time, service: "هايدرافيشل", customer_name: "تجربة", phone: "", notes: "", reply_to_customer: "تم، موعدك ثابت." } }] });
+  let n = claudeCalls.length;
+  script = [book(slots[1])];
+  assert.match((await chat("احجزلي", "clinicc")).pop().reply, /^تم، موعدك ثابت\.\nرقم الحجز: \w{6}$/);
+  assert.equal(claudeCalls.length, n + 1);
+  script = [book("03:00"), { stop_reason: "end_turn", content: [{ type: "text", text: "هذا الوقت مو متوفر" }] }];
+  assert.equal((await chat("احجزلي", "clinicd")).pop().reply, "هذا الوقت مو متوفر");
 });

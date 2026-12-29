@@ -6,7 +6,7 @@ import * as db from "./db.js";
 import * as whatsapp from "./channels/whatsapp.js";
 import * as meta from "./channels/meta.js";
 import { handleIncoming, staffReply } from "./engine.js";
-import { aiEnabled } from "./brain.js";
+import { aiEnabled, warmUp } from "./brain.js";
 import { seedIfEmpty, demoTenant, salesTenant, prospectTenant, prospectBrand } from "./seed.js";
 import { notifyText } from "./notify.js";
 import { runFollowups, startFollowupLoop } from "./followup.js";
@@ -313,6 +313,7 @@ app.get("/demo/info/:slug", (req, res) => {
   const brand = prospectBrand(req.params.slug);
   const t = prospectTenant(req.params.slug);
   if (!brand || !t) return res.status(404).json({ error: "غير موجود" });
+  if (brand.kind === "clinic") warmUp(t).catch((e) => console.error("[warm]", e.message));
   res.json({ ...brand, hours: t.knowledge?.hours || "", location: t.knowledge?.location || "", ...(brand.kind === "clinic" ? { menu: t.knowledge?.menu || "" } : {}) });
 });
 app.get("/try/:slug", (req, res) => (prospectBrand(req.params.slug) ? res.sendFile(path.resolve("public/try/index.html")) : res.redirect("/")));
