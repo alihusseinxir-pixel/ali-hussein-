@@ -7,7 +7,7 @@
 <meta name="description" content="جرب كأنك زبون: موظف يرد على رسائل المحل 24 ساعة، يقترح، ويسجل الطلب." />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;700&display=swap" rel="stylesheet" />
 <style>
   :root { --brand: #2b2a8c; --accent: #ffd23f; --bg: #efeae2; --ink: #111b21; --muted: #667781; --in: #ffffff; --out: #d9fdd3; --card: #fff; }
   * { box-sizing: border-box; }
@@ -48,13 +48,43 @@
   form button:disabled { opacity: .5; }
   .foot { text-align: center; color: #9d9dc8; font-size: 12px; margin-top: 10px; }
   .foot a { color: #fff; }
+
+  /* نسخة العيادات: بيضاء، كلام قليل، ونفس هوية الموقع */
+  .services { display: none; }
+  .clinic { font-family: Alexandria, Tahoma, sans-serif; background: #fff; }
+  .clinic .page { max-width: 1160px; gap: 28px 72px; padding: 28px 20px 48px; }
+  .clinic .badge { font-weight: 600; padding: 6px 14px; }
+  .clinic .intro h1 { color: #111827; font-size: clamp(32px, 4.4vw, 56px); margin: 18px 0 8px; }
+  .clinic .intro h1 b { color: var(--brand); }
+  .clinic .intro p { color: #4b5568; font-size: 18px; margin: 0; }
+  .clinic .points { display: none; }
+  .clinic .intro .meta { font-size: 15px; margin-top: 6px; }
+  .clinic .phone { --bg: #f4f6fb; height: min(700px, calc(100dvh - 40px)); border-radius: 28px; box-shadow: 0 24px 60px rgba(27,58,158,.16); }
+  .clinic .msg { border-radius: 16px; padding: 10px 14px 8px; box-shadow: none; }
+  .clinic .msg.me { background: #dfe7ff; }
+  .clinic .btns button, .clinic .chips button { color: var(--brand); border-color: #c8d2ee; min-height: 40px; padding: 6px 16px; }
+  .clinic form { background: #fff; }
+  .clinic form input { background: #f4f6fb; }
+  .clinic .foot, .clinic .foot a { color: #4b5568; }
+  .clinic .services { display: block; color: #111827; }
+  .clinic .services h2 { font-size: 17px; font-weight: 600; color: var(--brand); margin: 26px 0 2px; }
+  .clinic .services button { display: flex; justify-content: space-between; gap: 16px; width: 100%; min-height: 46px; align-items: center; border: 0; border-bottom: 1px solid #e3e8f3; background: none; color: inherit; font: inherit; font-size: 16px; text-align: start; padding: 6px 0; cursor: pointer; }
+  .clinic .services button:hover { color: var(--brand); }
+  .clinic .services button span:last-child { font-weight: 600; white-space: nowrap; }
+  .clinic :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  @media (min-width: 900px) {
+    .clinic .page { grid-template: "intro chat" auto "services chat" 1fr / 1fr 430px; padding-block: 56px; }
+    .clinic .intro { grid-area: intro; }
+    .clinic .services { grid-area: services; }
+    .clinic .chat { grid-area: chat; position: sticky; top: 24px; }
+  }
 </style>
 </head>
 <body>
 <div class="page">
   <section class="intro">
     <span class="badge" id="bBadge">نسخة تجريبية خاصة</span>
-    <h1>زبائن <b id="bName">المحل</b> يراسلون… ومحد يفوته رد</h1>
+    <h1 id="bHead">زبائن <b id="bName">المحل</b> يراسلون… ومحد يفوته رد</h1>
     <p id="bIntro">هاي نسخة من نظام «شتأمر» مجهزة على منيو وأسعار <span id="bName2">المحل</span> الحقيقية. اكتب كأنك زبون بالواتساب أو الانستغرام، وشوف شلون يجاوب ويقترح ويسجل الطلب.</p>
     <ul class="points">
       <li><b>يرد خلال ثواني، 24 ساعة</b>، حتى لو 50 زبون بنفس الوقت.</li>
@@ -65,7 +95,7 @@
     <p class="meta" id="bMeta"></p>
   </section>
 
-  <section>
+  <section class="chat">
     <div class="phone">
       <div class="bar">
         <div class="avatar" id="bAvatar">10</div>
@@ -84,6 +114,8 @@
     </div>
     <div class="foot">مشغل بنظام «شتأمر» · <a href="/">تعرف على النظام</a></div>
   </section>
+
+  <section class="services" id="services" aria-label="الخدمات والأسعار"></section>
 </div>
 <script>
 (() => {
@@ -97,6 +129,7 @@
   const log = $("log");
   const hhmm = () => new Date().toLocaleTimeString("ar-IQ", { hour: "2-digit", minute: "2-digit" });
 
+  let clinic = false;
   function add(cls, text) {
     const d = document.createElement("div");
     d.className = cls;
@@ -123,26 +156,69 @@
     add("msg me", text);
     const typing = add("typing", "يكتب…");
     try {
-      const r = await fetch("/demo/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ slug, sessionId: sid, text }) });
-      const d = await r.json().catch(() => ({}));
+      const r = await fetch("/demo/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ slug, sessionId: sid, text, stream: true }) });
+      let bubble = null;
+      const show = (t) => { // الرد يظهر وهو ينكتب
+        if (!t) return;
+        if (!bubble) { typing.remove(); bubble = add("msg bot", t); }
+        bubble.firstChild.data = t;
+        log.scrollTop = log.scrollHeight;
+      };
+      const d = await readReply(r, show);
       typing.remove();
-      if (!r.ok) add("event", d.error || "صار خطأ، جرب مرة ثانية");
+      if (d.error || !d.done) { bubble?.remove(); add("event", d.error || "صار خطأ، جرب مرة ثانية"); }
       else {
-        if (d.reply) add("msg bot", d.reply);
+        if (d.reply) show(d.reply); else bubble?.remove();
         addButtons(d.buttons);
         for (const e of d.events || []) {
           if (e.type === "order") {
             const box = add("event order", e.panel
               ? `✅ الطلب #${e.ref} وصل للوحة تحكم المطعم${e.total ? ` · ${fmt(e.total)} د.ع` : ""}\n🔔 وصل إشعار «طلب جديد» لأجهزة المطعم`
-              : `✅ انسجل طلب جديد #${e.ref}${e.total ? ` · ${fmt(e.total)} د.ع` : ""}\nوصل إشعار لصاحب المحل ويظهر بلوحة الطلبات`);
+              : clinic ? `✅ انحجز الموعد #${e.ref}\nهيچ يظهر بلوحة العيادة` : `✅ انسجل طلب جديد #${e.ref}${e.total ? ` · ${fmt(e.total)} د.ع` : ""}\nوصل إشعار لصاحب المحل ويظهر بلوحة الطلبات`);
             if (e.track) { const a = document.createElement("a"); a.href = e.track; a.target = "_blank"; a.rel = "noopener"; a.textContent = "\nفتح صفحة متابعة الطلب ↗"; a.style.display = "block"; box.appendChild(a); }
           }
-          if (e.type === "handoff") add("event", "👤 النظام حول المحادثة لموظف المحل ووصله تنبيه. من هنا الموظف يكمل ويه الزبون.");
-          if (e.type === "handoff_active") add("event", "👤 المحادثة هسه عند موظف المحل. اضغط «محادثة جديدة» حتى تجرب من جديد.");
+          if (e.type === "handoff") add("event", clinic ? "👤 تحولت المحادثة لموظف العيادة، ومن هنا الموظف يكمل." : "👤 النظام حول المحادثة لموظف المحل ووصله تنبيه. من هنا الموظف يكمل ويه الزبون.");
+          if (e.type === "handoff_active") add("event", clinic ? "👤 المحادثة هسه عند موظف العيادة. اضغط «محادثة جديدة» حتى تجرب من جديد." : "👤 المحادثة هسه عند موظف المحل. اضغط «محادثة جديدة» حتى تجرب من جديد.");
         }
       }
     } catch { typing.remove(); add("event", "الاتصال انقطع، جرب مرة ثانية"); }
     busy = false; $("send").disabled = false; $("t").focus();
+  }
+
+  // كل سطر JSON: { text } أثناء الكتابة، وآخر سطر { done, reply, ... }
+  async function readReply(r, onText) {
+    if (!r.ok || !/ndjson/.test(r.headers.get("content-type") || "")) { const d = await r.json().catch(() => ({})); return { done: r.ok, ...d }; }
+    const reader = r.body.getReader(), dec = new TextDecoder();
+    let buf = "", last = {};
+    for (;;) {
+      const { value, done } = await reader.read();
+      buf += dec.decode(value || new Uint8Array(), { stream: !done });
+      const lines = buf.split("\n");
+      buf = lines.pop();
+      for (const l of lines) if (l) { const o = JSON.parse(l); if (o.done) last = o; else onText(o.text); }
+      if (done) return last;
+    }
+  }
+
+  function clinicPage(b) {
+    clinic = true;
+    document.body.classList.add("clinic");
+    sid = newSid(); // كل فتحة للصفحة محادثة جديدة
+    $("bBadge").textContent = "عيادة وهمية للتجربة";
+    $("bHead").textContent = b.title;
+    $("t").placeholder = "اكتب كأنك مراجع…";
+    for (const block of (b.menu || "").split(/\n\s*\n/)) {
+      const [head, ...items] = block.split("\n");
+      const h = document.createElement("h2"); h.textContent = head.replace(/:$/, ""); $("services").appendChild(h);
+      for (const it of items) {
+        const [, name, price] = it.match(/^- (.+): ([\d,]+)$/) || [];
+        if (!name) continue;
+        const x = document.createElement("button"); x.type = "button";
+        for (const t of [name, `${price} د.ع`]) { const s = document.createElement("span"); s.textContent = t; x.appendChild(s); }
+        x.onclick = () => { document.querySelector(".chat").scrollIntoView({ behavior: "smooth", block: "nearest" }); send(`أريد أعرف عن ${name}`); };
+        $("services").appendChild(x);
+      }
+    }
   }
 
   $("f").addEventListener("submit", (e) => { e.preventDefault(); const v = $("t").value; $("t").value = ""; send(v); });
@@ -159,9 +235,10 @@
     if (b.color) document.documentElement.style.setProperty("--brand", b.color);
     if (b.accent) document.documentElement.style.setProperty("--accent", b.accent);
     ["bName", "bName2", "bTitle"].forEach((id) => ($(id).textContent = b.title));
-    $("bAvatar").textContent = b.title.replace(/\s+/g, "").slice(0, 3);
+    $("bAvatar").textContent = b.title.replace(/^عيادة /, "").replace(/\s+/g, "").slice(0, 3);
     $("bMeta").textContent = [b.location, b.hours].filter(Boolean).join(" · ");
-    if (b.sample) { // محل وهمي للعرض، مو نسخة محل حقيقي
+    if (b.kind === "clinic") { $("bIntro").textContent = b.intro; clinicPage(b); }
+    else if (b.sample) { // محل وهمي للعرض، مو نسخة محل حقيقي
       $("bBadge").textContent = "محل وهمي للعرض";
       $("bIntro").textContent = b.intro;
       $("pSell").innerHTML = "<b>يبيع مو بس يجاوب:</b> يسأل عن احتياج الزبون، يرشح المناسب، ويقترح شي واحد يكمله.";

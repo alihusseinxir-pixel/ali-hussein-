@@ -14,6 +14,25 @@ const rpcCalls = [];
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 let script = []; // الردود الوهمية من Claude بالترتيب
 
+// نفس الرد بس على دفعات، مثل ما يرجعه Claude بالبث
+async function sse(res, msg) {
+  res.setHeader("content-type", "text/event-stream");
+  const ev = (type, o) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...o })}\n\n`);
+  ev("message_start", { message: { ...msg, content: [], stop_reason: null } });
+  for (const [index, b] of msg.content.entries()) {
+    ev("content_block_start", { index, content_block: b.type === "text" ? { type: "text", text: "" } : { ...b, input: {} } });
+    const parts = b.type === "text" ? b.text.match(/[^]{1,12}/g) : [JSON.stringify(b.input)];
+    for (const p of parts) {
+      ev("content_block_delta", { index, delta: b.type === "text" ? { type: "text_delta", text: p } : { type: "input_json_delta", partial_json: p } });
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    ev("content_block_stop", { index });
+  }
+  ev("message_delta", { delta: { stop_reason: msg.stop_reason }, usage: { output_tokens: 1 } });
+  ev("message_stop", {});
+  res.end();
+}
+
 const mock = http.createServer((req, res) => {
   let body = "";
   req.on("data", (c) => (body += c));
@@ -36,7 +55,9 @@ const mock = http.createServer((req, res) => {
     if (req.url.startsWith("/v1/messages")) {
       claudeCalls.push({ json, headers: req.headers });
       const next = script.shift() || { content: [{ type: "text", text: "تدلل" }], stop_reason: "end_turn" };
-      return res.end(JSON.stringify({ id: "msg_x", type: "message", role: "assistant", model: json.model, usage: { input_tokens: 1, output_tokens: 1 }, ...next }));
+      const msg = { id: "msg_x", type: "message", role: "assistant", model: json.model, usage: { input_tokens: 1, output_tokens: 1 }, ...next };
+      if (json.stream) return sse(res, msg);
+      return res.end(JSON.stringify(msg));
     }
     if (req.url.includes("/messages")) {
       sent.push({ url: req.url, json, auth: req.headers.authorization, d360: req.headers["d360-api-key"] });
@@ -363,4 +384,39 @@ test("نموذج الموقع: اسم العيادة والتخصص ونوع ا�
   const o = (await import("../src/db.js")).listOrders().find((x) => x.channel === "website");
   assert.equal(o.summary, "طلب مكالمة: عيادة النخيل · أسنان");
   assert.equal(o.customer_name, "عيادة النخيل");
+});
+
+test("تجربة العيادة: الأوقات الفارغة جاهزة، والرد يظهر وهو ينكتب، والحجز يثبت", async () => {
+  const info = await json(await fetch(base + "/demo/info/clinic"));
+  assert.equal(info.kind, "clinic");
+  assert.match(info.menu, /هايدرافيشل: 75,000/);
+  assert.match(info.tagline, /وهمية/);
+
+  const chat = async (text, sessionId) => {
+    const r = await post("/demo/chat", { slug: "clinic", sessionId, text, stream: true });
+    assert.match(r.headers.get("content-type"), /ndjson/);
+    return (await r.text()).trim().split("\n").map((l) => JSON.parse(l));
+  };
+  script = [{ stop_reason: "end_turn", content: [{ type: "text", text: "عدنا أوقات فارغة العصر، أي ساعة تناسبك؟\n[زر: الساعة 4]\n[زر: الساعة 5]" }] }];
+  const lines = await chat("أريد موعد باچر العصر", "clinica");
+  const last = lines.pop();
+  assert.ok(lines.length > 2, "الرد لازم يوصل على دفعات");
+  assert.ok(lines.every((l) => !l.text.includes("[")), "أسطر الأزرار ما تظهر للمراجع");
+  assert.equal(last.reply, "عدنا أوقات فارغة العصر، أي ساعة تناسبك؟");
+  assert.deepEqual(last.buttons, ["الساعة 4", "الساعة 5"]);
+  const call = claudeCalls.at(-1).json;
+  assert.equal(call.output_config.effort, "low");
+  assert.match(call.system[1].text, /<الأوقات_الفارغة>/);
+  assert.doesNotMatch(call.system[0].text, /<الأوقات_الفارغة>\n/); // المتغير يبقى خارج الجزء المخزن
+
+  const { nextFreeDay } = await import("../src/booking.js");
+  const { prospectTenant } = await import("../src/seed.js");
+  const { date, slots } = nextFreeDay(prospectTenant("clinic"), new Date().toISOString().slice(0, 10), { test: true });
+  script = [
+    { stop_reason: "tool_use", content: [{ type: "tool_use", id: "b1", name: "book_appointment", input: { date, time: slots[0], service: "هايدرافيشل", customer_name: "تجربة", phone: "07700000000", notes: "" } }] },
+    { stop_reason: "end_turn", content: [{ type: "text", text: "انحجز موعدك" }] },
+  ];
+  const end = (await chat("إي احجزلي", "clinicb")).pop();
+  assert.equal(end.reply, "انحجز موعدك");
+  assert.equal(end.events[0].type, "order");
 });

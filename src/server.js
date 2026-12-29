@@ -276,13 +276,21 @@ app.post("/demo/chat", demoLimit, async (req, res) => {
   const sid = String(sessionId || "").replace(/[^a-z0-9]/gi, "").slice(0, 24);
   const tenant = slug ? prospectTenant(String(slug)) : mode === "sales" ? salesTenant() : demoTenant();
   if (!clean || !sid || !tenant) return res.status(400).json({ error: "رسالة فارغة" });
+  // stream: سطر JSON لكل تحديث، حتى الرد يظهر وهو ينكتب
+  const live = req.body.stream === true;
+  const line = (o) => res.write(JSON.stringify(o) + "\n");
+  if (live) {
+    res.set({ "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no" });
+    res.flushHeaders();
+  }
+  const done = (status, o) => (live ? (line({ done: true, ...o }), res.end()) : res.status(status).json(o));
   try {
-    const result = await handleIncoming({ channel: "demo", tenantId: tenant.id, customerId: `demo-${sid}`, customerName: "", text: clean });
+    const result = await handleIncoming({ channel: "demo", tenantId: tenant.id, customerId: `demo-${sid}`, customerName: "", text: clean, onText: live ? (text) => line({ text }) : undefined });
     if (!result?.reply && slug) {
       const c = db.listConversations(tenant.id).find((x) => x.customerId === `demo-${sid}`);
-      if (c?.mode === "human") return res.json({ reply: "", buttons: [], events: [{ type: "handoff_active" }] });
+      if (c?.mode === "human") return done(200, { reply: "", buttons: [], events: [{ type: "handoff_active" }] });
     }
-    if (!result?.reply) return res.status(503).json({ error: "التجربة الحية متوقفة مؤقتاً، جرب بعد شوية أو اترك رقمك تحت ونتواصل وياك 🌹" });
+    if (!result?.reply) return done(503, { error: "التجربة الحية متوقفة مؤقتاً، جرب بعد شوية أو اترك رقمك تحت ونتواصل وياك 🌹" });
     // أحداث تبين لصاحب المحل شنو يصير وراء الكواليس (طلب انسجل، تحويل لموظف)
     const events = (result.actions || [])
       .map((a) =>
@@ -293,10 +301,10 @@ app.post("/demo/chat", demoLimit, async (req, res) => {
             : null
       )
       .filter(Boolean);
-    res.json({ reply: result.reply, buttons: result.buttons || [], events });
+    done(200, { reply: result.reply, buttons: result.buttons || [], events });
   } catch (e) {
     console.error("[demo]", e.message);
-    res.status(500).json({ error: "صار خطأ، جرب مرة ثانية" });
+    done(500, { error: "صار خطأ، جرب مرة ثانية" });
   }
 });
 
@@ -305,7 +313,7 @@ app.get("/demo/info/:slug", (req, res) => {
   const brand = prospectBrand(req.params.slug);
   const t = prospectTenant(req.params.slug);
   if (!brand || !t) return res.status(404).json({ error: "غير موجود" });
-  res.json({ ...brand, hours: t.knowledge?.hours || "", location: t.knowledge?.location || "" });
+  res.json({ ...brand, hours: t.knowledge?.hours || "", location: t.knowledge?.location || "", ...(brand.kind === "clinic" ? { menu: t.knowledge?.menu || "" } : {}) });
 });
 app.get("/try/:slug", (req, res) => (prospectBrand(req.params.slug) ? res.sendFile(path.resolve("public/try/index.html")) : res.redirect("/")));
 

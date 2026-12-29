@@ -96,23 +96,23 @@ export async function handleIncoming(incoming) {
       pending.delete(key);
       const prev = queues.get(key) || Promise.resolve();
       const run = prev
-        .then(() => respond(tenant.id, key))
+        .then(() => respond(tenant.id, key, incoming.onText))
         .catch((err) => console.error("[engine]", err))
         .then((r) => waiters.forEach((w) => w(r ?? null)));
       queues.set(key, run);
-    }, DEBOUNCE_MS);
+    }, incoming.channel === "demo" ? Math.min(DEBOUNCE_MS, 100) : DEBOUNCE_MS); // صفحة التجربة تدز رسالة وحدة بكل مرة
     pending.set(key, { timer, waiters });
   });
 }
 
-async function respond(tenantId, conversationId) {
+async function respond(tenantId, conversationId, onText) {
   const tenant = db.getTenant(tenantId);
   const conversation = db.getConversation(conversationId);
   if (!tenant || !conversation || conversation.mode === "human" || !tenant.botEnabled) return null;
 
   let result;
   try {
-    result = await generateReply({ tenant, conversation });
+    result = await generateReply({ tenant, conversation, onText });
   } catch (err) {
     console.error("[brain] فشل توليد الرد:", err.message);
     db.addMessage({ conversationId, role: "note", text: `⚠️ النظام ما گدر يرد: ${err.message}` });
