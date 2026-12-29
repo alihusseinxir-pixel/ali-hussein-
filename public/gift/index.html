@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="robots" content="noindex" />
+<title>{{title}}</title>
+<meta property="og:title" content="{{title}}" />
+<meta property="og:description" content="{{description}}" />
+<meta property="og:image" content="{{origin}}/gift/og.png" />
+<link rel="icon" href="/brand/icon.svg" type="image/svg+xml" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+:root { color-scheme: light; --blue: #1b3a9e; --deep: #142c7a; --gold: #f6b42c; --ink: #111827; --muted: #4b5568; --line: #dde3ef; }
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; min-height: 100dvh; background: #fff; color: var(--ink); font: 400 17px/1.7 Alexandria, Tahoma, sans-serif; display: grid; grid-template-columns: 1fr 1fr; }
+h1, h2, p { margin: 0; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.card { background: var(--blue); color: #fff; padding: 48px 32px; display: grid; place-content: center; justify-items: center; text-align: center; gap: 14px; }
+.card h1 { font-size: clamp(32px, 4vw, 52px); line-height: 1.35; max-width: 12em; text-wrap: balance; }
+.card p { font-size: 19px; }
+.box { width: 124px; height: 124px; margin-bottom: 12px; }
+.box .lid { animation: lift 1s .3s cubic-bezier(.2, .8, .2, 1) both; transform-origin: 85% 40%; }
+@keyframes lift { from { transform: none; } to { transform: translateY(-7px) rotate(7deg); } }
+main { padding: 48px 32px; display: grid; align-content: center; justify-items: center; }
+main > * { width: min(440px, 100%); }
+form { display: grid; gap: 22px; }
+h2 { font-size: 25px; }
+fieldset { border: 0; margin: 0; padding: 0; }
+legend, label { font-weight: 500; }
+label { display: grid; gap: 6px; }
+input { width: 100%; min-height: 52px; padding: 8px 16px; border: 1px solid #7f8db5; border-radius: 14px; background: #fff; font-size: 17px; }
+.pick { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.pick button { min-height: 46px; padding: 4px 16px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.pick [aria-pressed="true"] { background: var(--blue); border-color: var(--blue); color: #fff; }
+.go { min-height: 56px; border: 0; border-radius: 14px; background: var(--gold); font-weight: 700; font-size: 19px; }
+.go:disabled { opacity: .55; }
+.err { color: #a61b1b; } .err:empty { display: none; }
+.done { display: grid; gap: 14px; }
+.done strong { font-size: 28px; line-height: 1.5; color: var(--blue); }
+.done a { color: var(--blue); min-height: 44px; display: inline-flex; align-items: center; }
+footer { margin-top: 36px; font-size: 15px; color: var(--muted); }
+footer a { color: inherit; }
+@media (max-width: 800px) { body { display: block; } .card { padding: 36px 24px 32px; gap: 8px; } .box { width: 92px; height: 92px; margin-bottom: 4px; } main { padding: 32px 20px 40px; } }
+@media (prefers-reduced-motion: reduce) { .box .lid { animation: none; } }
+</style>
+</head>
+<body>
+<section class="card">
+  <svg class="box" viewBox="0 0 100 100" aria-hidden="true"><path d="M16 46h68v40a6 6 0 0 1-6 6H22a6 6 0 0 1-6-6z" fill="#fff"/><path d="M44 46h12v46H44z" fill="#f6b42c"/><g class="lid"><rect x="10" y="30" width="80" height="18" rx="5" fill="#dfe7ff"/><path d="M44 30h12v18H44z" fill="#f6b42c"/><path d="M50 30C38 30 28 26 30 18s16-4 20 12c4-16 18-20 20-12s-8 12-20 12z" fill="none" stroke="#f6b42c" stroke-width="5" stroke-linejoin="round"/></g></svg>
+  <p id="from">{{from}}</p><h1 id="gift">{{gift}}</h1><p id="clinic">{{clinic}}</p>
+</section>
+<main><div id="app"><p>لحظة…</p></div><footer>يعمل بنظام <a href="/">شتأمر</a></footer></main>
+<script type="module">
+const $ = (s) => document.querySelector(s), esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const code = location.pathname.split("/").pop(), app = $("#app");
+const DAYS = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+const day = (d) => `${DAYS[new Date(`${d}T12:00:00Z`).getUTCDay()]} ${+d.slice(8)}/${+d.slice(5, 7)}`;
+const clock = (t) => `${+t.slice(0, 2) % 12 || 12}:${t.slice(3)} ${+t.slice(0, 2) < 12 ? "ص" : "م"}`;
+let info, date = "", time = "", saved = {};
+const load = async () => { const r = await fetch(`/gift/${code}/info`); if (!r.ok) throw new Error(); info = await r.json(); };
+function draw(err = "") {
+  const d = info.days.find((x) => x.date === date) || info.days[0];
+  if (info.closed || !d) return (app.innerHTML = `<div class="done"><h2>${esc(info.closed || "ماكو أوقات فارغة هسه")}</h2><p>تواصل ويا العيادة مباشرة.</p></div>`);
+  date = d.date;
+  if (!d.slots.includes(time)) time = "";
+  const f = $("form"); if (f) saved = Object.fromEntries(new FormData(f));
+  app.innerHTML = `<form><h2>احجز هديتك</h2>
+  <fieldset><legend>اليوم</legend><div class="pick">${info.days.map((x) => `<button type="button" data-d="${x.date}" aria-pressed="${x.date === date}">${day(x.date)}</button>`).join("")}</div></fieldset>
+  <fieldset><legend>الوقت</legend><div class="pick">${d.slots.map((t) => `<button type="button" data-t="${t}" aria-pressed="${t === time}">${clock(t)}</button>`).join("")}</div></fieldset>
+  <label>اسمك<input name="name" required maxlength="80" autocomplete="name" value="${esc(saved.name)}" /></label>
+  <label>رقم الموبايل<input name="phone" required inputmode="tel" dir="ltr" maxlength="20" autocomplete="tel" value="${esc(saved.phone)}" /></label>
+  <p class="err" role="alert">${esc(err)}</p><button class="go">ثبّت الموعد</button></form>`;
+}
+app.addEventListener("click", (e) => { const b = e.target.closest("[data-d],[data-t]"); if (!b) return; const s = b.dataset.d ? `[data-d="${b.dataset.d}"]` : `[data-t="${b.dataset.t}"]`; if (b.dataset.d) date = b.dataset.d; else time = b.dataset.t; draw(); $(s)?.focus(); });
+app.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!time) return draw("اختار الوقت");
+  const body = { ...Object.fromEntries(new FormData(e.target)), date, time };
+  if (info.demo) try { // حتى يظهر بلوحة التجربة مال نفس الزائر
+    let s = JSON.parse(localStorage.getItem("try_clinic_sids") || "[]");
+    if (!s.length) localStorage.setItem("try_clinic_sids", JSON.stringify(s = [Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => b.toString(36).padStart(2, "0")).join("")]));
+    body.sid = s[0];
+  } catch {}
+  $(".go").disabled = true;
+  try {
+    const r = await fetch(`/gift/${code}/book`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }), j = await r.json();
+    if (!r.ok) { await load(); return draw(j.error); }
+    app.innerHTML = `<div class="done" role="status"><h2>انحجز موعدك</h2><strong>${day(date)}<br />${clock(time)}</strong><p>${esc(info.clinic)}${info.location ? `<br />${esc(info.location)}` : ""}</p><p>رقم الحجز: <bdi dir="ltr">${esc(j.ref)}</bdi></p>${info.demo ? `<a href="/try/clinic/panel?a=${esc(j.ref)}">شوفه بلوحة العيادة</a>` : ""}</div>`;
+    scrollTo({ top: 0 });
+  } catch { draw("صار خطأ بالاتصال، جرب مرة ثانية"); }
+});
+load().then(() => draw(), () => (app.innerHTML = "<h2>الرابط مو صحيح</h2>"));
+</script>
+</body>
+</html>

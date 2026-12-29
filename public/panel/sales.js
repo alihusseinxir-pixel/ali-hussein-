@@ -116,14 +116,38 @@ export function message(o, data) {
   return `${hi} شكراً لزيارتك. رأيك يهمنا، تگدر تكتبه هنا: ${data.sales?.reviewLink || "[رابط التقييم]"}`;
 }
 
+// ---------- هدية لصديق ----------
+/** المراجعين اللي زاروا خلال آخر أسبوعين وما أخذوا بطاقة هدية بآخر 3 أشهر */
+export function givers(data, nowMs = Date.now()) {
+  const { contacts = [], gift } = data.sales || {}, out = new Map();
+  if (!gift?.title) return [];
+  const busy = new Set(contacts.filter((c) => c.kind === "stop" || nowMs - Date.parse(c.at) < (c.kind === "gift" ? 90 : QUIET) * 864e5).map((c) => c.key));
+  for (const a of data.appointments) {
+    const key = personKey(a), days = gap(a.date, data.now.date);
+    if (a.status === "done" && days >= 0 && days <= 14 && !busy.has(key) && (!out.has(key) || out.get(key).days > days)) out.set(key, { key, name: a.name, phone: a.phone, days, sample: a.sample });
+  }
+  return [...out.values()].sort((a, b) => a.days - b.days);
+}
+export const giftMessage = (o, data, link) => `هلا ${o.name} 🌹 شكراً لزيارتك ${data.clinic.name}.\nإلك هدية تنطيها لشخص تحبه: ${data.sales.gift.title} 🎁\nدزله هذا الرابط ويختار وقته بنفسه:\n${link}`;
+export function giftStats(data) {
+  const { contacts = [], gifts = [] } = data.sales || {};
+  const came = data.appointments.filter((a) => a.gift && a.status !== "cancelled"), first = new Map();
+  for (const a of data.appointments) { const k = personKey(a); if (!first.has(k) || first.get(k).createdAt > a.createdAt) first.set(k, a); }
+  const paid = (list) => data.appointments.filter((a) => a.status === "done" && !a.gift && list.some((g) => personKey(g) === personKey(a) && first.get(personKey(a)).gift)).reduce((s, a) => s + a.price, 0);
+  return {
+    sent: contacts.filter((c) => c.kind === "gift").length, opens: gifts.reduce((s, g) => s + (g.opens || 0), 0), booked: came.length, visited: came.filter((a) => a.status === "done").length, paid: paid(came),
+    top: gifts.map((g) => { const l = came.filter((a) => a.gift === g.code); return { name: g.name, count: l.length, paid: paid(l) }; }).filter((g) => g.count).sort((a, b) => b.count - a.count || b.paid - a.paid).slice(0, 5),
+  };
+}
+
 // ---------- التقرير ----------
 export function report(data, month) {
   const sum = (l) => l.reduce((s, a) => s + a.price, 0);
   const inMonth = data.appointments.filter((a) => a.date.startsWith(month));
   const done = inMonth.filter((a) => a.status === "done");
-  const auto = inMonth.filter((a) => a.source !== "manual" && a.status !== "cancelled");
+  const auto = inMonth.filter((a) => !["manual", "gift"].includes(a.source) && a.status !== "cancelled");
   const outside = (a) => { const [d, t] = a.createdLocal.split("T"), r = range(data, d); return !r || mins(t) < r[0] || mins(t) >= r[1]; };
-  const contacts = (data.sales?.contacts || []).filter((c) => !["stop", "review"].includes(c.kind));
+  const contacts = (data.sales?.contacts || []).filter((c) => !["stop", "review", "gift"].includes(c.kind));
   // رجع = حجز خلال 14 يوم بعد ما تواصلنا وياه
   const back = inMonth.filter((a) => a.status !== "cancelled" && contacts.some((c) => c.key === personKey(a) && a.createdAt > c.at && Date.parse(a.createdAt) - Date.parse(c.at) < 14 * 864e5));
   const ended = done.length + inMonth.filter((a) => a.status === "no_show").length;

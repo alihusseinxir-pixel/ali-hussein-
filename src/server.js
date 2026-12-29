@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import "dotenv/config";
 import express from "express";
 import crypto from "node:crypto";
@@ -19,6 +20,7 @@ import { handleComment } from "./comments.js";
 import { applyPostUpdate } from "./publish.js";
 import { TEMPLATES } from "./templates.js";
 import { moveStock, shortage } from "./products.js";
+import { giftFor, findGift, giftInfo, bookGift, DEMO_GIFT } from "./gift.js";
 import { panelData, createAppointment, changeAppointment, appointmentView, sampleData, saveSales } from "./clinic.js";
 
 const app = express();
@@ -242,6 +244,7 @@ const clinicRoute = (fn) => (req, res) => {
 };
 api.get("/clinic", clinicRoute((t) => panelData(t)));
 api.post("/clinic/appointments", clinicRoute((t, req) => appointmentView(t, createAppointment(t, req.body))));
+api.post("/clinic/gift", clinicRoute((t, req) => ({ code: giftFor(t, String(req.body?.key || "")).code })));
 api.post("/clinic/sales", clinicRoute((t, req) => saveSales(t, req.body)));
 api.put("/clinic/appointments/:id", clinicRoute((t, req) => appointmentView(t, changeAppointment(t, db.getOrder(req.params.id), req.body))));
 
@@ -359,13 +362,49 @@ const visitor = (mine) => {
 };
 app.get("/demo/clinic", demoPanel((t, mine) => {
   const real = panelData(t, { mine }), sample = sampleData(t);
-  return { ...real, clinic: { ...real.clinic, name: prospectBrand("clinic").title }, appointments: [...real.appointments, ...sample.appointments], conversations: [...real.conversations, ...sample.conversations], sales: { ...real.sales, contacts: sample.contacts } };
+  return { ...real, clinic: { ...real.clinic, name: prospectBrand("clinic").title }, appointments: [...real.appointments, ...sample.appointments], conversations: [...real.conversations, ...sample.conversations], sales: { ...real.sales, contacts: sample.contacts, gift: DEMO_GIFT, gifts: sample.gifts } };
 }));
 app.post("/demo/clinic/appointments", demoPanel((t, mine, req) => appointmentView(t, createAppointment(t, req.body || {}, { channel: "demo", customerId: visitor(mine) }))));
 app.put("/demo/clinic/appointments/:id", demoPanel((t, mine, req) => {
   const o = db.getOrder(req.params.id);
   return appointmentView(t, changeAppointment(t, o && mine.has(o.customerId) ? o : null, req.body || {}));
 }));
+// هدية لصديق: صفحة عامة يفتحها الصديق من رابط المراجع
+const giftHtml = fs.readFileSync(path.resolve("public/gift/index.html"), "utf8");
+const htmlEsc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const giftOf = (req) => findGift(String(req.params.code).slice(0, 24), prospectTenant("clinic"));
+const giftClinic = (f) => (f.demo ? prospectBrand("clinic").title : f.tenant.name);
+app.get("/g/:code", (req, res) => {
+  const f = giftOf(req);
+  const v = f
+    ? { title: `هدية إلك من ${f.gift.name} 🎁`, description: `${f.offer.title} · ${giftClinic(f)}`, from: `هدية إلك من ${f.gift.name}`, gift: f.offer.title, clinic: giftClinic(f) }
+    : { title: "هدية", description: "", from: "", gift: "الرابط مو صحيح", clinic: "" };
+  v.origin = `https://${req.get("host")}`;
+  res.status(f ? 200 : 404).set("Cache-Control", "no-cache").type("html").send(giftHtml.replace(/\{\{(\w+)\}\}/g, (_, k) => htmlEsc(v[k])));
+});
+app.use("/gift", express.static(path.resolve("public/gift"), { index: false }));
+app.get("/gift/:code/info", (req, res) => {
+  const f = giftOf(req);
+  if (!f) return res.status(404).json({ error: "الرابط مو صحيح" });
+  res.set("Cache-Control", "no-store").json(giftInfo(f, giftClinic(f)));
+});
+const giftHits = new Map();
+app.post("/gift/:code/book", (req, res) => {
+  const ip = clientIp(req), list = (giftHits.get(ip) || []).filter((x) => Date.now() - x < 3600_000);
+  if (list.length >= 20) return res.status(429).json({ error: "محاولات هواية، جرب بعد ساعة" });
+  if (giftHits.size > 5000) giftHits.clear();
+  giftHits.set(ip, [...list, Date.now()]);
+  const f = giftOf(req);
+  if (!f) return res.status(404).json({ error: "الرابط مو صحيح" });
+  try {
+    const order = bookGift(f, req.body || {}, f.demo ? [...sidsOf(req.body?.sid)][0] || "demo-gift" : "");
+    if (!f.demo) notifyText(f.tenant, `🎁 مراجع جديد من هدية ${f.gift.name}\n${order.customer_name} · ${order.phone}\n${order.when}\n${f.offer.title}`).catch((e) => console.error("[notify]", e.message));
+    res.json({ ref: order.id.slice(-6) });
+  } catch (e) {
+    res.status(e.code || 500).json({ error: e.code ? e.message : "صار خطأ، جرب مرة ثانية" });
+  }
+});
+
 // رد الموظف بالتجربة ينحفظ بالمحادثة بس، وما يتعلم منه النظام لأن الزائر مو موظف
 app.post("/demo/clinic/conversations/:id", demoPanel((t, mine, req) => {
   const c = db.getConversation(req.params.id);

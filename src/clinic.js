@@ -27,8 +27,8 @@ export function appointmentView(tenant, o) {
   const sure = found && (found.key.includes(matchKey(o.summary)) || matchKey(o.summary).includes(found.base));
   return {
     id: o.id, ref: o.id.slice(-6), name: o.customer_name || "", phone: o.phone || "", service: o.summary || "",
-    price: Number(o.total) || (sure ? found.price : 0), date: localDate(o.bookingAt), time: localTime(o.bookingAt),
-    status: o.status === "new" ? "confirmed" : o.status, notes: o.notes || "", source: o.channel, createdAt: o.createdAt, createdLocal: local(o.createdAt), conversationId: o.conversationId || "",
+    price: o.gift ? 0 : Number(o.total) || (sure ? found.price : 0), date: localDate(o.bookingAt), time: localTime(o.bookingAt),
+    status: o.status === "new" ? "confirmed" : o.status, notes: o.notes || "", source: o.gift ? "gift" : o.channel, gift: o.gift || "", createdAt: o.createdAt, createdLocal: local(o.createdAt), conversationId: o.conversationId || "",
   };
 }
 const matchKey = (s) => parseMenu(`${String(s || "").replace(/[:：=]/g, " ")}: 1`)[0]?.key || "\0";
@@ -58,11 +58,11 @@ export function interestOf(menu, messages) {
 export const menuOf = (tenant) => parseMenu(filledOnly(tenant.knowledge?.menu));
 
 /** إعدادات المبيعات وسجل التواصل */
-export function saveSales(tenant, { contact, recall, reviewLink }) {
+export function saveSales(tenant, { contact, recall, reviewLink, gift }) {
   const sales = { contacts: [], ...tenant.sales };
   if (contact) {
     const key = text(contact.key, 80), kind = text(contact.kind, 20);
-    if (!key || !["asked", "no_show", "recall", "lapsed", "review", "stop"].includes(kind)) throw fail("بيانات ناقصة");
+    if (!key || !["asked", "no_show", "recall", "lapsed", "review", "gift", "stop"].includes(kind)) throw fail("بيانات ناقصة");
     sales.contacts = [...sales.contacts, { key, kind, at: new Date().toISOString() }];
     // «لا تراسله» تبقى للأبد، والباقي نحتفظ بآخر 3000
     if (sales.contacts.length > 3000) sales.contacts = [...sales.contacts.filter((c) => c.kind === "stop"), ...sales.contacts.filter((c) => c.kind !== "stop").slice(-2500)];
@@ -73,10 +73,11 @@ export function saveSales(tenant, { contact, recall, reviewLink }) {
     if (link && !/^https:\/\/[^\s]+$/.test(link)) throw fail("الرابط لازم يبدي بـ https://");
     sales.reviewLink = link;
   }
+  if (gift) sales.gift = { title: text(gift.title, 80), days: Math.min(180, Math.max(7, Math.round(Number(gift.days) || 30))) };
   db.saveTenant({ id: tenant.id, sales });
   return salesView({ sales });
 }
-const salesView = (t) => ({ recall: t.sales?.recall || null, reviewLink: t.sales?.reviewLink || "", contacts: t.sales?.contacts || [] });
+const salesView = (t) => ({ recall: t.sales?.recall || null, reviewLink: t.sales?.reviewLink || "", contacts: t.sales?.contacts || [], gift: t.sales?.gift || null, gifts: (t.sales?.gifts || []).map(({ code, key, name, at, opens }) => ({ code, key, name, at, opens })) });
 
 const conversationView = (c, menu) => ({
   id: c.id, name: c.profile?.name || c.customerName || "", phone: c.profile?.phone || "", channel: c.channel, mode: c.mode, reason: c.handoffReason || "",
@@ -91,7 +92,7 @@ export function panelData(tenant, { mine } = {}) {
   return {
     clinic: { id: tenant.id, name: tenant.name, hours: filledOnly(tenant.knowledge?.hours), location: filledOnly(tenant.knowledge?.location), policies: filledOnly(tenant.knowledge?.policies), services: serviceGroups(tenant.knowledge?.menu) },
     booking: { slotMinutes: b.slotMinutes || 30, capacity: b.capacity || 1, days: b.days || {} },
-    sales: mine ? { recall: suggested(tenant), reviewLink: "", contacts: [] } : salesView(tenant),
+    sales: mine ? { recall: suggested(tenant), reviewLink: "", contacts: [], gift: null, gifts: [] } : salesView(tenant),
     now: { date: localDate(Date.now()), time: localTime(Date.now()) },
     appointments: db.listOrders(tenant.id).filter((o) => o.bookingAt && own(o)).map((o) => appointmentView(tenant, o)),
     conversations: db.listConversations(tenant.id).filter((c) => c.lastMessage && own(c)).slice(0, 200).map((c) => ({ ...conversationView(c, menu), ...(mine ? { messages: messagesView(c.id) } : {}) })),
@@ -186,6 +187,19 @@ export function sampleData(tenant, now = Date.now()) {
     appointments.push({ id: `sample-s${n}`, ref: `5a1e${n}0`, sample: true, name, phone, service, price: services.find((s) => s.name === service)?.price || 0, date, time: localTime(ms), status, notes: "", source: "instagram", createdAt: new Date(ms - 2 * DAY).toISOString(), conversationId: "" });
     if (contacted) contacts.push({ key: phone.replace(/\D/g, "").slice(-10), kind: "recall", at: new Date(now - (contacted + 1) * DAY).toISOString() });
   });
+  // ناس جدد وصلوا بهدية صديق: الاسم، قبل كم يوم، الحالة، منو أهداه، وخدمة سواها بعدها
+  const card = (n, ago, opens, name) => { const code = `sample-g${n}`, key = `07700000${n}`.slice(-10); contacts.push({ key, kind: "gift", at: new Date(now - ago * DAY).toISOString() }); return { code, key, name, at: new Date(now - ago * DAY).toISOString(), opens }; };
+  const gifts = [card(116, 5, 6, "إسراء"), card(117, 8, 4, "كرار"), card(118, 11, 3, "نبأ"), card(119, 13, 0, "علي")];
+  [["سجى نزار", 4, "done", 0, "ليزر الوجه"], ["دانية فراس", 2, "done", 0], ["زيد هيثم", 6, "done", 1, "هايدرافيشل"], ["آمنة باسم", -2, "confirmed", 1], ["طيبة منذر", 7, "no_show", 2], ["مينا وائل", 9, "done", 2, "تنظيف بشرة عميق"]].forEach(([name, ago, status, g, then], n) => {
+    const put = (id, away, step30, x) => {
+      let day = away;
+      while (!tenant.booking.days[new Date(`${localDate(now - day * DAY)}T12:00:00Z`).getUTCDay()]) day--;
+      const date = localDate(now - day * DAY), ms = at(date, "16:00") + step30 * step;
+      appointments.push({ id, ref: `6f1${n}a${step30}`, sample: true, name, phone: `0770 000 02${n + 10}`, date, time: localTime(ms), notes: `هدية من ${gifts[g].name}`, createdAt: new Date(Math.min(ms - DAY, now - 3600_000)).toISOString(), conversationId: "", ...x });
+    };
+    put(`sample-n${n}`, ago, n, { service: "هدية: استشارة تجميل مجانية", price: 0, status, source: "gift", gift: gifts[g].code });
+    if (then) put(`sample-p${n}`, Math.max(1, ago - 1), n + 6 > 9 ? 9 : n + 4, { service: then, price: services.find((s) => s.name === then)?.price || 0, status: "done", source: "manual", notes: "" });
+  });
   for (const a of appointments) a.createdLocal = local(a.createdAt);
   const menu = menuOf(tenant);
   const thread = (id, p, channel, mode, reason, minutes, lines) => {
@@ -196,6 +210,7 @@ export function sampleData(tenant, now = Date.now()) {
   return {
     appointments,
     contacts,
+    gifts,
     conversations: [
       thread("sample-c1", 0, "instagram", "human", "المراجعة حامل وتسأل عن الليزر، يحتاج رأي الطبيب", 12, [["customer", "هلو، آني حامل بالشهر الرابع، يصير أسوي ليزر؟"], ["bot", "أهلاً وسهلاً 🌹 هذا السؤال يقرره الطبيب. حولته إله، وموظف العيادة يتواصل وياچ قريباً."], ["note", "تحولت المحادثة لموظف"]]),
       thread("sample-c2", ["ريم حازم", "0770 000 0151"], "whatsapp", "bot", "", 95, [["customer", "بيش تنظيف البشرة؟"], ["bot", "تنظيف البشرة العميق 45,000 دينار، وياخذ حوالي 45 دقيقة. تحب أحجزلك؟"], ["customer", "بعدين إن شاء الله"], ["bot", "براحتك 🌹 إحنا موجودين بأي وقت."]]),

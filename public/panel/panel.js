@@ -1,12 +1,12 @@
 // لوحة العيادة. /admin/clinic للعيادة الحقيقية (بكلمة سر)، و /try/clinic/panel للتجربة ببيانات وهمية.
-import { DAYS, KINDS, add, wd, gap, mins, hhmm, clock, range as rangeOf, on as onDay, free as freeOf, personKey, nextDay, opportunities, report, suggestDays } from "/panel/sales.js";
+import { DAYS, KINDS, add, wd, gap, mins, hhmm, clock, range as rangeOf, on as onDay, free as freeOf, personKey, nextDay, opportunities, report, suggestDays, givers, giftMessage, giftStats } from "/panel/sales.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const DEMO = location.pathname.startsWith("/try/");
 const MONTHS = ["كانون الثاني", "شباط", "آذار", "نيسان", "أيار", "حزيران", "تموز", "آب", "أيلول", "تشرين الأول", "تشرين الثاني", "كانون الأول"];
 const STATUS = { confirmed: "مؤكد", done: "حضر", no_show: "ما حضر", cancelled: "ملغي" };
-const SOURCE = { whatsapp: "واتساب", instagram: "انستغرام", messenger: "فيسبوك", facebook: "فيسبوك", tiktok: "تيك توك", website: "الموقع", manual: "الاستقبال", demo: "تجربتك", simulator: "تجربة" };
+const SOURCE = { whatsapp: "واتساب", instagram: "انستغرام", messenger: "فيسبوك", facebook: "فيسبوك", tiktok: "تيك توك", website: "الموقع", manual: "الاستقبال", gift: "هدية صديق", demo: "تجربتك", simulator: "تجربة" };
 const ICONS = {
   today: "M4 11l8-7 8 7v9h-5v-6H9v6H4z", calendar: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4", patients: "M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5",
   talks: "M4 5h16v11H10l-5 4v-4H4z", sales: "M4 20h16M6 16l4-5 4 3 5-8M15 6h4v4", services: "M5 7h14M5 12h14M5 17h9",
@@ -30,7 +30,7 @@ if (DEMO) {
 let data, chances = [], tenants = [], tenantId = new URLSearchParams(location.search).get("t") || store.get("clinic_id", "");
 const edits = new Map(); // تعديلات البيانات الوهمية تبقى بالصفحة بس
 const state = { view: "today", cal: innerWidth < 800 ? "day" : "week", date: "", talk: "", q: "", sales: "chances", kind: "", month: "" };
-const local = { contacts: [], recall: null, reviewLink: null }; // التجربة: يبقى بالصفحة بس
+const local = { contacts: [], recall: null, reviewLink: null, gift: null }; // التجربة: يبقى بالصفحة بس
 
 async function call(url, method = "GET", body) {
   const r = await fetch(url, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body && JSON.stringify(body) });
@@ -45,7 +45,7 @@ async function load() {
   const d = await call(url());
   for (const list of [d.appointments, d.conversations]) for (const x of list) if (edits.has(x.id)) Object.assign(x, edits.get(x.id));
   d.appointments.sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
-  if (DEMO) d.sales = { recall: local.recall || d.sales.recall, reviewLink: local.reviewLink ?? d.sales.reviewLink, contacts: [...d.sales.contacts, ...local.contacts] };
+  if (DEMO) d.sales = { ...d.sales, gift: local.gift || d.sales.gift, recall: local.recall || d.sales.recall, reviewLink: local.reviewLink ?? d.sales.reviewLink, contacts: [...d.sales.contacts, ...local.contacts] };
   data = d;
   chances = opportunities(d);
   state.date ||= d.now.date;
@@ -97,7 +97,7 @@ const views = {
     <div class="seg">${[["day", "يوم"], ["week", "أسبوع"], ["month", "شهر"]].map(([k, v]) => `<button type="button" data-cal="${k}" aria-pressed="${state.cal === k}">${v}</button>`).join("")}</div></div>${body}`;
   },
   sales() {
-    const tabs = `<div class="seg">${[["chances", "الفرص"], ["report", "التقرير"], ["setup", "الإعداد"]].map(([k, v]) => `<button type="button" data-sales="${k}" aria-pressed="${state.sales === k}">${v}</button>`).join("")}</div>`;
+    const tabs = `<div class="seg">${[["chances", "الفرص"], ["gifts", "مراجعين جدد"], ["report", "التقرير"], ["setup", "الإعداد"]].map(([k, v]) => `<button type="button" data-sales="${k}" aria-pressed="${state.sales === k}">${v}</button>`).join("")}</div>`;
     return `<div class="row between calbar"><h1>المبيعات</h1>${tabs}</div>${salesViews[state.sales]()}`;
   },
   patients() {
@@ -118,6 +118,13 @@ const views = {
   },
 };
 const salesViews = {
+  gifts() {
+    const g = data.sales.gift, s = giftStats(data), list = givers(data);
+    if (!g?.title) return '<p class="hint">حدد الهدية اللي ينطيها المراجع لصديقه. <button type="button" class="link" data-sales="setup">حددها هسه</button></p>';
+    return `<div class="nums"><div><strong>${s.sent}</strong>بطاقة هدية انرسلت</div><div><strong>${s.booked}</strong>مراجع جديد حجز</div><div><strong>${s.visited}</strong>زاروا العيادة</div><div><strong>${s.paid.toLocaleString("en-US")} <small>د.ع</small></strong>دفعوا بعدها</div></div>
+    <div class="cols"><section><h2>انطيهم بطاقة هدية</h2><p class="muted">زاروك بآخر أسبوعين. الهدية: ${esc(g.title)}</p>${list.map((o) => `<button type="button" class="line talk" data-g="${esc(o.key)}"><span><b>${esc(o.name || "بدون اسم")}</b><span>زارك ${o.days ? `قبل ${o.days === 1 ? "يوم" : o.days === 2 ? "يومين" : o.days <= 10 ? `${o.days} أيام` : `${o.days} يوم`}` : "اليوم"}</span></span><span class="tag mine">بطاقة هدية</span></button>`).join("") || '<p class="empty">ماكو زيارات جديدة هسه.</p>'}</section>
+    <section><h2>أكثر ناس يجيبون مراجعين</h2>${s.top.map((x) => `<div class="line talk"><span><b>${esc(x.name)}</b><span>${x.count === 1 ? "صديق واحد" : x.count === 2 ? "صديقين" : `${x.count} أصدقاء`}</span></span><b>${money(x.paid)}</b></div>`).join("") || '<p class="empty">بعد ماكو.</p>'}${DEMO ? '<a class="teaser" href="/g/demo" target="_blank"><span>شوف الهدية بعين الصديق</span><strong>افتحها</strong></a>' : ""}</section></div>`;
+  },
   chances() {
     const total = chances.reduce((n, o) => n + o.value, 0), next = nextDay(data), empty = next ? freeOf(data, next, null, true).length : 0;
     const kinds = Object.keys(KINDS).filter((k) => chances.some((o) => o.kind === k));
@@ -140,6 +147,7 @@ const salesViews = {
     const saved = data.sales.recall;
     return `<form id="setup"><h2>كل كم يوم يرجع المراجع؟</h2><p class="muted">${saved ? "اترك الخانة فارغة إذا الخدمة ما بيها جلسة ثانية." : "هاي أرقام مقترحة. راجعها ويا الطبيب، وبعدها احفظ."}</p>
     <div class="prices">${data.clinic.services.map((g) => `<section><h2>${esc(g.title)}</h2>${g.items.map((i) => `<label class="days"><span>${esc(i.name)}</span><input type="number" min="0" max="730" inputmode="numeric" name="${esc(i.name)}" value="${(saved ? saved[i.name] : suggestDays(i.name)) || ""}" /> يوم</label>`).join("")}</section>`).join("")}</div>
+    <div class="wide"><h2>هدية لصديق</h2><label>الهدية<input id="giftTitle" maxlength="80" placeholder="مثلاً: استشارة مجانية" value="${esc(data.sales.gift?.title)}" /></label><label style="margin-top:10px">صالحة كم يوم؟<input type="number" id="giftDays" min="7" max="180" value="${data.sales.gift?.days || 30}" /></label></div>
     <label class="wide"><h2>رابط التقييم على كوكل</h2><input type="url" id="reviewLink" dir="ltr" placeholder="https://" value="${esc(data.sales.reviewLink)}" /></label><p class="err" role="alert"></p><button class="btn">حفظ</button></form>`;
   },
 };
@@ -229,6 +237,16 @@ function showChance(id) {
   <div class="row">${talk && o.canReply ? '<button type="button" class="btn" data-send="talk">أرسل بالمحادثة</button>' : wa ? `<button type="button" class="btn" data-send="wa" data-wa="${wa}">افتح بالواتساب</button>` : ""}<button type="button" class="plain" data-send="copy">نسخ الرسالة</button>${o.kind === "review" ? "" : '<button type="button" class="plain" data-book>احجز له</button>'}</div>
   <p class="err" role="alert"></p><div class="row between"><button type="button" class="link" data-mark="${o.kind}">راسلته، شيله من القائمة</button><button type="button" class="link danger" data-mark="stop">لا تراسله أبداً</button></div>`);
 }
+async function showGift(key) {
+  const o = givers(data).find((x) => x.key === key);
+  if (!o) return;
+  const code = DEMO ? "demo" : (await send("/gift", "POST", { key })).code, link = `${location.origin}/g/${code}`, wa = o.phone.replace(/\D/g, "").replace(/^0/, "964");
+  current = { ...o, kind: "gift" };
+  sheet(`هدية من ${o.name}`, `<div class="when"><strong>${esc(data.sales.gift.title)}</strong>تكفي 3 أصدقاء، لمدة ${data.sales.gift.days} يوم</div>
+  <label>الرسالة<textarea id="msg" rows="8" maxlength="600">${esc(giftMessage(o, data, link))}</textarea></label>
+  <div class="row">${wa ? `<button type="button" class="btn" data-send="wa" data-wa="${wa}">افتح بالواتساب</button>` : ""}<button type="button" class="plain" data-send="copy">نسخ الرسالة</button><a class="link" style="display:inline-flex;align-items:center" href="${link}" target="_blank" rel="noopener">شوف الهدية</a></div>
+  <p class="err" role="alert"></p><div class="row between"><button type="button" class="link" data-mark="gift">أرسلتها، شيله من القائمة</button><button type="button" class="link danger" data-mark="stop">لا تراسله أبداً</button></div>`);
+}
 async function mark(o, kind) {
   if (DEMO) local.contacts.push({ key: o.key, kind, at: new Date().toISOString() });
   else await send("/sales", "POST", { contact: { key: o.key, kind } });
@@ -283,7 +301,7 @@ async function refreshTalk() {
 }
 
 document.addEventListener("click", async (e) => {
-  const el = e.target.closest("[data-close],[data-a],[data-c],[data-p],[data-new],[data-day],[data-go],[data-cal],[data-set],[data-move],[data-again],[data-mode],[data-sales],[data-kind],[data-month],[data-o],[data-send],[data-book],[data-mark],#newBtn");
+  const el = e.target.closest("[data-close],[data-a],[data-c],[data-p],[data-new],[data-day],[data-go],[data-cal],[data-set],[data-move],[data-again],[data-mode],[data-sales],[data-kind],[data-month],[data-o],[data-send],[data-book],[data-mark],[data-g],#newBtn");
   if (e.target === dlg) return dlg.close();
   if (!el || !data) return;
   const d = el.dataset;
@@ -308,6 +326,7 @@ document.addEventListener("click", async (e) => {
   else if ("kind" in d) { state.kind = d.kind; render(true); }
   else if ("month" in d) { state.month = shiftMonth(state.month, +d.month); render(true); }
   else if ("o" in d) showChance(d.o);
+  else if ("g" in d) showGift(d.g).catch((x) => toast(x.message));
   else if ("book" in d) { const o = current; showForm({ name: o.name, phone: o.sample ? "" : o.phone, service: o.service, date: o.slot?.date, time: o.slot?.time }); }
   else if ("mark" in d) { const o = current; if (await act(() => mark(o, d.mark), d.mark === "stop" ? "ما راح يظهر بالفرص بعد" : "انحسب تواصل")) dlg.close(); }
   else if ("send" in d) {
@@ -337,10 +356,11 @@ document.addEventListener("submit", async (e) => {
     if (await act(() => (self ? change(self, f) : send("/appointments", "POST", f)), self ? "تأجل الموعد" : "انحجز الموعد")) { dlg.close(); state.date = f.date; if (state.view === "calendar") render(true); }
   }
   if (e.target.id === "setup") {
+    const gift = { title: $("#giftTitle").value.trim(), days: +$("#giftDays").value || 30 };
     const link = $("#reviewLink").value.trim(), recall = Object.fromEntries([...new FormData(e.target)].map(([k, v]) => [k, +v]).filter(([, v]) => v > 0));
     try {
-      if (DEMO) Object.assign(local, { recall, reviewLink: link });
-      else await send("/sales", "POST", { recall, reviewLink: link });
+      if (DEMO) Object.assign(local, { recall, reviewLink: link, gift });
+      else await send("/sales", "POST", { recall, reviewLink: link, gift });
       await load(); state.sales = "chances"; render(); toast("انحفظ");
     } catch (x) { $(".err", e.target).textContent = x.message; }
   }

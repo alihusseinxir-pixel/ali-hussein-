@@ -188,7 +188,7 @@ dd a, .link { color: var(--blue); }
   .bar { grid-template-columns: 1fr auto; gap: 2px 12px; margin-bottom: 14px; }
   .bar i { grid-row: 2; grid-column: 1 / -1; }
   .calbar .seg { width: 100%; }
-  .calbar .seg button { flex: 1; }
+  .calbar .seg button { flex: 1 1 auto; padding-inline: 6px; font-size: 15px; }
   .month button { min-height: 62px; padding: 4px; align-items: center; }
   .month button span { display: none; }
   .month > span { font-size: 13px; }

@@ -528,3 +528,48 @@ test("المتابعة التلقائية تشمل مراجع العيادة ا�
   db.updateConversation(yes, { followupSentAt: new Date().toISOString() });
   assert.ok(!dueConversations(Date.now() + 2 * 3600_000).some((d) => d.conversation.id === yes));
 });
+
+test("هدية لصديق: رابط من مراجع زار، والصديق يحجز، والعيادة تشوف النتيجة", async () => {
+  const db = await import("../src/db.js");
+  const { nextFreeDay } = await import("../src/booking.js");
+  const { giftStats, givers } = await import("../public/panel/sales.js");
+  const t = await json(await post("/api/tenants", { name: "عيادة هدايا", type: "clinic", knowledge: { menu: "ليزر: 20,000\nاستشارة: 15,000" } }));
+  const old = (name, phone, status = "done") => db.addOrder({ tenantId: t.id, channel: "manual", kind: "appointment", status, summary: "ليزر", total: 0, customer_name: name, phone, bookingAt: Date.now() - 864e5, notes: "" });
+  old("سارة أحمد", "07701111111"), old("ملغي", "07702222222", "cancelled");
+  const make = (key) => post("/api/clinic/gift", { tenantId: t.id, key });
+  assert.equal((await make("7701111111")).status, 400); // الهدية ما محددة بعد
+  await post("/api/clinic/sales", { tenantId: t.id, gift: { title: "استشارة <b>مجانية</b>", days: 30 } });
+  assert.equal((await make("7702222222")).status, 404);
+  const { code } = await json(await make("7701111111"));
+  assert.equal((await json(await make("7701111111"))).code, code);
+
+  const html = await (await fetch(`${base}/g/${code}`)).text();
+  assert.ok(html.includes("هدية إلك من سارة") && !html.includes("أحمد") && !html.includes("<b>مجانية") && !html.includes("{{"));
+  assert.equal((await fetch(`${base}/g/nothing`)).status, 404);
+  const info = await json(await fetch(`${base}/gift/${code}/info`));
+  assert.ok(info.days.length && !JSON.stringify(info).includes("7701111111"));
+  const { date, slots } = nextFreeDay(db.getTenant(t.id), "");
+  const book = (phone, i, x = {}) => post(`/gift/${code}/book`, { name: "صديق", phone, date, time: slots[i], ...x });
+  assert.equal((await book("12", 0)).status, 400);
+  assert.equal((await book("07703333333", 0, { time: "03:00" })).status, 400);
+  assert.equal((await book("07703333333", 0)).status, 200);
+  assert.equal((await book("07703333333", 1)).status, 400); // نفس الرقم
+  assert.equal((await book("07704444444", 0)).status, 400); // الوقت انحجز
+  assert.equal((await book("07701111111", 1)).status, 200);
+  assert.equal((await book("07705555555", 2)).status, 200);
+  assert.equal((await book("07706666666", 3)).status, 400); // ثلاث أصدقاء بس
+
+  const load = async () => json(await fetch(`${base}/api/clinic?tenantId=${t.id}`));
+  let d = await load();
+  const friend = d.appointments.find((a) => a.phone === "07703333333");
+  assert.deepEqual([friend.source, friend.price, friend.gift], ["gift", 0, code]);
+  assert.match(d.appointments.find((a) => a.gift && a.phone === "07701111111").notes, /مراجع سابق/);
+  assert.equal(givers(d).length, 1);
+  db.updateOrder(friend.id, { status: "done" });
+  old("صديق", "07703333333");
+  await post("/api/clinic/sales", { tenantId: t.id, contact: { key: "7701111111", kind: "gift" } });
+  d = await load();
+  const s = giftStats(d);
+  assert.deepEqual([s.sent, s.opens, s.booked, s.visited, s.paid, s.top[0].name], [1, 1, 3, 1, 20000, "سارة"]);
+  assert.ok(!givers(d).some((o) => o.key === "7701111111"));
+});
