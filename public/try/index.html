@@ -57,6 +57,7 @@
   .clinic .intro h1 { color: #111827; font-size: clamp(32px, 4.4vw, 56px); margin: 18px 0 8px; }
   .clinic .intro h1 b { color: var(--brand); }
   .clinic .intro p { color: #4b5568; font-size: 18px; margin: 0; }
+  .clinic .panel-link { display: inline-flex; align-items: center; min-height: 48px; margin-top: 18px; padding: 8px 22px; border-radius: 14px; background: var(--brand); color: #fff; font-weight: 600; text-decoration: none; }
   .clinic .points { display: none; }
   .clinic .intro .meta { font-size: 15px; margin-top: 6px; }
   .clinic .phone { --bg: #f4f6fb; height: min(700px, calc(100dvh - 40px)); border-radius: 28px; box-shadow: 0 24px 60px rgba(27,58,158,.16); }
@@ -174,9 +175,11 @@
           if (e.type === "order") {
             const box = add("event order", e.panel
               ? `✅ الطلب #${e.ref} وصل للوحة تحكم المطعم${e.total ? ` · ${fmt(e.total)} د.ع` : ""}\n🔔 وصل إشعار «طلب جديد» لأجهزة المطعم`
-              : clinic ? `✅ انحجز الموعد #${e.ref}\nهيچ يظهر بلوحة العيادة` : `✅ انسجل طلب جديد #${e.ref}${e.total ? ` · ${fmt(e.total)} د.ع` : ""}\nوصل إشعار لصاحب المحل ويظهر بلوحة الطلبات`);
+              : clinic ? `✅ انحجز الموعد` : `✅ انسجل طلب جديد #${e.ref}${e.total ? ` · ${fmt(e.total)} د.ع` : ""}\nوصل إشعار لصاحب المحل ويظهر بلوحة الطلبات`);
+            if (clinic) { const a = document.createElement("a"); a.href = "/try/clinic/panel?a=" + e.ref; a.target = "_blank"; a.textContent = "شوفه بالتقويم"; a.style.display = "block"; box.appendChild(a); }
             if (e.track) { const a = document.createElement("a"); a.href = e.track; a.target = "_blank"; a.rel = "noopener"; a.textContent = "\nفتح صفحة متابعة الطلب ↗"; a.style.display = "block"; box.appendChild(a); }
           }
+          if (clinic && e.type === "handoff") listen();
           if (e.type === "handoff") add("event", clinic ? "👤 تحولت المحادثة لموظف العيادة، ومن هنا الموظف يكمل." : "👤 النظام حول المحادثة لموظف المحل ووصله تنبيه. من هنا الموظف يكمل ويه الزبون.");
           if (e.type === "handoff_active") add("event", clinic ? "👤 المحادثة هسه عند موظف العيادة. اضغط «محادثة جديدة» حتى تجرب من جديد." : "👤 المحادثة هسه عند موظف المحل. اضغط «محادثة جديدة» حتى تجرب من جديد.");
         }
@@ -200,10 +203,33 @@
     }
   }
 
+  // لوحة العيادة بنفس المتصفح تعرف محادثاتك من هاي الأرقام
+  function fresh() {
+    sid = newSid();
+    if (!clinic) return;
+    try { localStorage.setItem("try_clinic_sids", JSON.stringify([sid, ...(JSON.parse(localStorage.getItem("try_clinic_sids")) || [])].slice(0, 15))); } catch {}
+  }
+  let waitStaff;
+  function listen() { // بعد التحويل: رد الموظف من اللوحة يوصل هنا
+    clearInterval(waitStaff);
+    const mine = sid, seen = new Set(), until = Date.now() + 15 * 60_000;
+    waitStaff = setInterval(async () => {
+      if (sid !== mine || Date.now() > until) return clearInterval(waitStaff);
+      if (document.hidden) return;
+      const d = await fetch("/demo/clinic?sids=" + mine).then((r) => r.json()).catch(() => null);
+      const c = d?.conversations?.find((x) => !x.sample);
+      for (const m of c?.messages || []) if (m.role === "staff" && !seen.has(m.id)) { seen.add(m.id); add("msg bot", m.text); }
+      if (c?.mode === "bot") clearInterval(waitStaff);
+    }, 4000);
+  }
+
   function clinicPage(b) {
     clinic = true;
     document.body.classList.add("clinic");
-    sid = newSid(); // كل فتحة للصفحة محادثة جديدة
+    fresh(); // كل فتحة للصفحة محادثة جديدة
+    const link = document.createElement("a");
+    link.className = "panel-link"; link.href = "/try/clinic/panel"; link.target = "_blank"; link.textContent = "لوحة العيادة والتقويم";
+    document.querySelector(".intro").appendChild(link);
     $("bBadge").textContent = "عيادة وهمية للتجربة";
     $("bHead").textContent = b.title;
     $("t").placeholder = "اكتب كأنك مراجع…";
@@ -223,7 +249,7 @@
 
   $("f").addEventListener("submit", (e) => { e.preventDefault(); const v = $("t").value; $("t").value = ""; send(v); });
   $("reset").onclick = () => {
-    sid = newSid(); try { localStorage.setItem(KEY, sid); } catch {}
+    fresh(); try { localStorage.setItem(KEY, sid); } catch {}
     log.innerHTML = ""; greet();
   };
   let brand = {};

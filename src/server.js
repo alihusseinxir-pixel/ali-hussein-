@@ -19,6 +19,7 @@ import { handleComment } from "./comments.js";
 import { applyPostUpdate } from "./publish.js";
 import { TEMPLATES } from "./templates.js";
 import { moveStock, shortage } from "./products.js";
+import { panelData, createAppointment, changeAppointment, appointmentView, sampleData } from "./clinic.js";
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
@@ -118,7 +119,7 @@ api.use((req, res, next) => {
     }
     return next();
   }
-  if (!["me", "status", "templates", "tenants", "conversations", "orders", "comments", "posts", "analytics", "report", "simulate", "captions", "media"].includes(root)) return deny();
+  if (!["me", "status", "templates", "tenants", "conversations", "orders", "comments", "posts", "clinic", "analytics", "report", "simulate", "captions", "media"].includes(root)) return deny();
   if (root === "tenants" && req.method !== "GET") return deny();
   req.query.tenantId = req.scope;
   if (req.method !== "GET" && root !== "media") req.body = { ...(req.body || {}), tenantId: req.scope };
@@ -228,6 +229,21 @@ api.put("/orders/:id", (req, res) => {
   res.json(db.updateOrder(o.id, { status }));
 });
 
+// لوحة العيادة. صاحب العيادة يوصل لعيادته بس (tenantId ينفرض عليه فوق)
+const clinicOf = (req) => db.getTenant(req.method === "GET" ? req.query.tenantId : req.body?.tenantId);
+const clinicRoute = (fn) => (req, res) => {
+  const t = clinicOf(req);
+  if (!t) return res.status(404).json({ error: "العيادة مو موجودة" });
+  try {
+    res.json(fn(t, req));
+  } catch (e) {
+    res.status(e.code || 500).json({ error: e.message });
+  }
+};
+api.get("/clinic", clinicRoute((t) => panelData(t)));
+api.post("/clinic/appointments", clinicRoute((t, req) => appointmentView(t, createAppointment(t, req.body))));
+api.put("/clinic/appointments/:id", clinicRoute((t, req) => appointmentView(t, changeAppointment(t, db.getOrder(req.params.id), req.body))));
+
 // المحاكي: تجرب كأنك زبون بدون واتساب
 api.post("/simulate", async (req, res) => {
   const { tenantId, customerId = "test-customer", text, image } = req.body || {};
@@ -318,6 +334,48 @@ app.get("/demo/info/:slug", (req, res) => {
 });
 app.get("/try/:slug", (req, res) => (prospectBrand(req.params.slug) ? res.sendFile(path.resolve("public/try/index.html")) : res.redirect("/")));
 
+// لوحة التجربة: بيانات وهمية + مواعيد ومحادثات نفس الزائر بس (sid رقم عشوائي عند متصفحه)
+app.get("/try/clinic/panel", (_req, res) => res.sendFile(path.resolve("public/panel/index.html"), { headers: { "Cache-Control": "no-cache" } }));
+const sidsOf = (v) => new Set(String(v || "").split(",").slice(0, 20).map((s) => s.replace(/[^a-z0-9]/gi, "").slice(0, 24)).filter((s) => s.length >= 12).map((s) => `demo-${s}`));
+const panelHits = new Map();
+const demoPanel = (fn) => (req, res) => {
+  const t = prospectTenant("clinic");
+  if (req.method !== "GET") {
+    const ip = clientIp(req), list = (panelHits.get(ip) || []).filter((x) => Date.now() - x < 3600_000);
+    if (list.length >= 60) return res.status(429).json({ error: "وصلت حد التجربة لهسه، جرب بعد ساعة" });
+    if (panelHits.size > 5000) panelHits.clear();
+    panelHits.set(ip, [...list, Date.now()]);
+  }
+  try {
+    res.json(fn(t, sidsOf(req.query.sids), req));
+  } catch (e) {
+    res.status(e.code || 500).json({ error: e.message });
+  }
+};
+const visitor = (mine) => {
+  if (!mine.size) throw Object.assign(new Error("افتح الصفحة من جديد"), { code: 400 });
+  return [...mine][0];
+};
+app.get("/demo/clinic", demoPanel((t, mine) => {
+  const real = panelData(t, { mine }), sample = sampleData(t);
+  return { ...real, clinic: { ...real.clinic, name: prospectBrand("clinic").title }, appointments: [...real.appointments, ...sample.appointments], conversations: [...real.conversations, ...sample.conversations] };
+}));
+app.post("/demo/clinic/appointments", demoPanel((t, mine, req) => appointmentView(t, createAppointment(t, req.body || {}, { channel: "demo", customerId: visitor(mine) }))));
+app.put("/demo/clinic/appointments/:id", demoPanel((t, mine, req) => {
+  const o = db.getOrder(req.params.id);
+  return appointmentView(t, changeAppointment(t, o && mine.has(o.customerId) ? o : null, req.body || {}));
+}));
+// رد الموظف بالتجربة ينحفظ بالمحادثة بس، وما يتعلم منه النظام لأن الزائر مو موظف
+app.post("/demo/clinic/conversations/:id", demoPanel((t, mine, req) => {
+  const c = db.getConversation(req.params.id);
+  if (!c || c.tenantId !== t.id || !mine.has(c.customerId)) throw Object.assign(new Error("المحادثة مو موجودة"), { code: 404 });
+  const text = String(req.body?.text || "").trim().slice(0, 500);
+  const mode = text || req.body?.mode === "human" ? "human" : "bot";
+  db.updateConversation(c.id, { mode, unread: 0, ...(mode === "bot" ? { handoffReason: "", urgency: "" } : {}) });
+  if (text) db.addMessage({ conversationId: c.id, role: "staff", text });
+  return { ok: true };
+}));
+
 app.post("/demo/lead", demoLimit, async (req, res) => {
   const b = req.body || {};
   if (b.website) return res.json({ ok: true }); // فخ للبوتات
@@ -346,6 +404,8 @@ app.post("/demo/lead", demoLimit, async (req, res) => {
 });
 
 app.get("/admin", (req, res, next) => (req.originalUrl.split("?")[0] === "/admin" ? res.redirect("/admin/") : next()));
+app.get("/admin/clinic", adminAuth, (_req, res) => res.sendFile(path.resolve("public/panel/index.html"), { headers: { "Cache-Control": "no-cache" } }));
+app.use("/panel", express.static(path.resolve("public/panel"), { index: false, setHeaders: (res) => res.set("Cache-Control", "no-cache") }));
 app.use("/admin", adminAuth, express.static(path.resolve("public/admin")));
 app.use("/film", express.static(path.resolve("public/site/film"), { maxAge: "365d", immutable: true })); // أسماء ملفات المشهد تتغير ويا محتواها
 // الصفحة وملفاتها تنسأل عنها كل مرة، حتى ما تبقى نسخة قديمة بموبايل الزائر بعد أي تحديث

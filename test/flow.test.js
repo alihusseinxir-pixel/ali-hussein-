@@ -434,3 +434,43 @@ test("تجربة العيادة: الأوقات الفارغة جاهزة، وا
   script = [book("03:00"), { stop_reason: "end_turn", content: [{ type: "text", text: "هذا الوقت مو متوفر" }] }];
   assert.equal((await chat("احجزلي", "clinicd")).pop().reply, "هذا الوقت مو متوفر");
 });
+
+test("لوحة العيادة: الموعد من المحادثة يظهر بالتقويم، والموظف يضيف ويأجل ويلغي", async () => {
+  const sid = "panelvisitor01", q = `?sids=${sid}`;
+  const load = async (query = q) => json(await fetch(`${base}/demo/clinic${query}`));
+  const api = async (method, p, body, query = q) => { const r = await fetch(`${base}/demo/clinic${p}${query}`, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) }); return { ...(await r.json()), code: r.status }; };
+  const { nextFreeDay } = await import("../src/booking.js");
+  const { prospectTenant } = await import("../src/seed.js");
+  const { date, slots } = nextFreeDay(prospectTenant("clinic"), new Date().toISOString().slice(0, 10), { test: true });
+  script = [{ stop_reason: "tool_use", content: [{ type: "tool_use", id: "p1", name: "book_appointment", input: { date, time: slots[4], service: "هايدرافيشل", customer_name: "ليلى", phone: "07700000000", notes: "", reply_to_customer: "تم" } }] }];
+  await (await post("/demo/chat", { slug: "clinic", sessionId: sid, text: "احجزلي" })).json();
+
+  const d = await load();
+  const a = d.appointments.find((x) => !x.sample);
+  assert.deepEqual([a.name, a.date, a.time, a.price, a.status], ["ليلى", date, slots[4], 75000, "confirmed"]);
+  assert.ok(d.appointments.some((x) => x.sample));
+  assert.equal(d.conversations.find((c) => c.id === a.conversationId).messages.length, 2);
+  // زائر ثاني ما يشوف بياناته ولا يگدر يعدلها
+  const other = await load("?sids=someoneelse99");
+  assert.ok(other.appointments.every((x) => x.sample) && other.conversations.every((x) => x.sample));
+  assert.equal((await api("PUT", `/appointments/${a.id}`, { status: "done" }, "?sids=someoneelse99")).code, 404);
+
+  const moved = await api("PUT", `/appointments/${a.id}`, { date, time: slots[6] });
+  assert.equal(moved.time, slots[6]);
+  assert.equal((await api("PUT", `/appointments/${a.id}`, { time: "03:00" })).code, 400);
+  assert.equal((await api("PUT", `/appointments/${a.id}`, { status: "no_show" })).status, "no_show");
+  assert.equal((await api("POST", "/appointments", { name: "", date, time: slots[0] })).code, 400);
+  assert.equal((await api("POST", "/appointments", { name: "مراجع اتصل", service: "كشف جلدية", date, time: slots[0] })).price, 25000);
+
+  // العيادة الحقيقية من /api: الحجز اليدوي يحترم السعة، والملغي ما يرجع إذا وقته انحجز
+  const real = await json(await post("/api/tenants", { name: "عيادة حقيقية", type: "clinic", knowledge: { menu: "كشفية: 25,000" } }));
+  const free = nextFreeDay(real, date);
+  const make = (name) => post("/api/clinic/appointments", { tenantId: real.id, name, service: "كشفية", date: free.date, time: free.slots[0] });
+  const first = await json(await make("أول"));
+  assert.equal((await make("ثاني")).status, 400);
+  const put = (body) => fetch(`${base}/api/clinic/appointments/${first.id}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ tenantId: real.id, ...body }) });
+  assert.equal((await put({ status: "cancelled" })).status, 200);
+  assert.equal((await make("ثاني")).status, 200);
+  assert.equal((await put({ status: "confirmed" })).status, 400);
+  assert.equal((await json(await fetch(`${base}/api/clinic?tenantId=${real.id}`))).appointments.length, 2);
+});

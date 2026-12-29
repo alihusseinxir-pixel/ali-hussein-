@@ -124,3 +124,5 @@ dialog { background: var(--panel); color: var(--text); border: 1px solid var(--l
 @media (max-width: 900px) { .two { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) { .day { grid-template-columns: 1fr auto 1fr; } .day label { grid-column: 1 / -1; } .day input { min-width: 0; } }
 td:first-child input { min-width: 170px; }
+.clinic-link { color: inherit; padding: 8px 12px; white-space: nowrap; }
+.clinic-link[hidden] { display: none; }

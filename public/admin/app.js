@@ -21,7 +21,7 @@ const KNOWLEDGE_FIELDS = [
 const CHANNEL_NAMES = { whatsapp: "واتساب", messenger: "ماسنجر", instagram: "انستغرام", tiktok: "تيك توك", website: "الموقع", demo: "عرض", simulator: "تجربة" };
 const ORDER_KINDS = { order: "طلب", appointment: "موعد", reservation: "حجز", other: "طلب" };
 const STAGES = { browsing: "يستفسر", quoted: "شاف السعر", ordered: "طلب ✓", handoff: "عند موظف" };
-const ORDER_STATUS = { new: "جديد", confirmed: "مؤكد", done: "منتهي", cancelled: "ملغي" };
+const ORDER_STATUS = { new: "جديد", confirmed: "مؤكد", done: "منتهي", no_show: "ما حضر", cancelled: "ملغي" };
 
 let tenants = [];
 let tenantId = localStorage.getItem("tenantId");
@@ -67,9 +67,15 @@ async function loadTenants() {
   if (!tenant()) tenantId = tenants[0]?.id || null;
   $("#tenantSelect").innerHTML = tenants.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join("");
   if (tenantId) $("#tenantSelect").value = tenantId;
+  clinicLink();
+}
+function clinicLink() {
+  $("#clinicLink").hidden = !(tenant()?.booking?.enabled);
+  $("#clinicLink").href = `/admin/clinic?t=${tenantId}`;
 }
 $("#tenantSelect").addEventListener("change", (e) => {
   tenantId = e.target.value;
+  clinicLink();
   localStorage.setItem("tenantId", tenantId);
   openConvId = null;
   fillProfile();
@@ -326,7 +332,7 @@ async function loadOrders() {
       ${o.phone ? `<div>📞 ${esc(o.phone)}</div>` : ""}${o.address ? `<div>📍 ${esc(o.address)}</div>` : ""}${o.when ? `<div>🕒 ${esc(o.when)}</div>` : ""}${o.notes ? `<div>📝 ${esc(o.notes)}</div>` : ""}
       <div class="muted">${CHANNEL_NAMES[o.channel] || o.channel} · ${fmtTime(o.createdAt)}</div>
       <div class="actions">${Object.entries(ORDER_STATUS)
-        .filter(([k]) => k !== o.status)
+        .filter(([k]) => k !== o.status && k !== "no_show")
         .map(([k, v]) => `<button class="ghost small" data-order="${o.id}" data-status="${k}">${v}</button>`)
         .join("")}</div></div>`
         )

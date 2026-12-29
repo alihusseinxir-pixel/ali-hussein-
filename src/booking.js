@@ -10,7 +10,7 @@ export const DAY_NAMES = ["الأحد", "الاثنين", "الثلاثاء", "�
 export const at = (date, time) => Date.parse(`${date}T${time}:00${OFFSET}`);
 const shift = () => at("1970-01-01", "00:00") * -1;
 export const localDate = (ms) => new Date(ms + shift()).toISOString().slice(0, 10);
-const localTime = (ms) => new Date(ms + shift()).toISOString().slice(11, 16);
+export const localTime = (ms) => new Date(ms + shift()).toISOString().slice(11, 16);
 const weekday = (date) => new Date(`${date}T12:00:00Z`).getUTCDay();
 const validDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d || "") && !Number.isNaN(Date.parse(d)) && new Date(d).toISOString().slice(0, 10) === d;
 
